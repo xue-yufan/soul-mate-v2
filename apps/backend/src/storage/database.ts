@@ -31,6 +31,19 @@ export interface SummaryMessage {
   content: string;
 }
 
+export interface MemoryExtractionJob {
+  [key: string]: unknown;
+  id: string;
+  session_id: string;
+  user_text: string;
+  assistant_text: string;
+  source_user_message_id: string | null;
+  source_assistant_message_id: string | null;
+  status: "pending" | "processing" | "done" | "failed";
+  extractor_version: number;
+  attempts: number;
+}
+
 export class Database {
   private readonly db: DatabaseSync;
   private storage: StorageStatus;
@@ -330,6 +343,151 @@ export class Database {
       nowIso(),
     );
     return id;
+  }
+
+  enqueueMemoryExtractionJob(input: {
+    sessionId: string;
+    userText: string;
+    assistantText: string;
+    sourceUserId?: string | null;
+    sourceAssistantId?: string | null;
+    extractorVersion?: number;
+  }): MemoryExtractionJob {
+    if (input.sourceUserId) {
+      const existing = this.get<MemoryExtractionJob>(
+        "SELECT * FROM memory_extraction_jobs WHERE source_user_message_id = ? " +
+          "ORDER BY created_at DESC LIMIT 1",
+        input.sourceUserId,
+      );
+      const version = input.extractorVersion ?? 0;
+      if (existing && existing.extractor_version >= version) return existing;
+      if (existing) {
+        this.run(
+          "UPDATE memory_extraction_jobs SET user_text = ?, assistant_text = ?, " +
+            "source_assistant_message_id = ?, status = 'pending', attempts = 0, " +
+            "last_error = NULL, extractor_version = ?, updated_at = ? WHERE id = ?",
+          input.userText,
+          input.assistantText,
+          input.sourceAssistantId ?? null,
+          version,
+          nowIso(),
+          existing.id,
+        );
+        return this.getMemoryExtractionJob(existing.id)!;
+      }
+    }
+    const id = newId();
+    const now = nowIso();
+    this.run(
+      "INSERT INTO memory_extraction_jobs(" +
+        "id, session_id, user_text, assistant_text, source_user_message_id, " +
+        "source_assistant_message_id, status, attempts, created_at, updated_at, " +
+        "extractor_version" +
+        ") VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)",
+      id,
+      input.sessionId,
+      input.userText,
+      input.assistantText,
+      input.sourceUserId ?? null,
+      input.sourceAssistantId ?? null,
+      now,
+      now,
+      input.extractorVersion ?? 0,
+    );
+    return this.getMemoryExtractionJob(id)!;
+  }
+
+  getMemoryExtractionJob(id: string): MemoryExtractionJob | null {
+    return (
+      this.get<MemoryExtractionJob>(
+        "SELECT * FROM memory_extraction_jobs WHERE id = ?",
+        id,
+      ) ?? null
+    );
+  }
+
+  recoverableMemoryExtractionJobs(limit = 50): MemoryExtractionJob[] {
+    this.run(
+      "UPDATE memory_extraction_jobs SET status = 'pending', updated_at = ? " +
+        "WHERE status = 'processing'",
+      nowIso(),
+    );
+    return this.all<MemoryExtractionJob>(
+      "SELECT j.* FROM memory_extraction_jobs j " +
+        "LEFT JOIN messages m ON m.id = j.source_user_message_id " +
+        "WHERE j.status = 'pending' " +
+        "ORDER BY COALESCE(m.created_at, j.created_at) ASC, j.rowid ASC LIMIT ?",
+      limit,
+    );
+  }
+
+  recentUserAssistantPairs(limit = 20): Array<{
+    sessionId: string;
+    userId: string;
+    assistantId: string | null;
+    userText: string;
+    assistantText: string;
+  }> {
+    return this.all<{
+      session_id: string;
+      user_id: string;
+      assistant_id: string | null;
+      user_text: string;
+      assistant_text: string;
+    }>(
+      "SELECT " +
+        "u.session_id AS session_id, u.id AS user_id, u.content AS user_text, " +
+        "a.id AS assistant_id, a.content AS assistant_text " +
+        "FROM messages u JOIN messages a ON a.rowid = (" +
+        "SELECT next.rowid FROM messages next " +
+        "WHERE next.session_id = u.session_id AND next.role = 'assistant' " +
+        "AND next.rowid > u.rowid ORDER BY next.rowid ASC LIMIT 1" +
+        ") WHERE u.role = 'user' ORDER BY u.rowid DESC LIMIT ?",
+      limit,
+    ).map((row) => ({
+      sessionId: row.session_id,
+      userId: row.user_id,
+      assistantId: row.assistant_id,
+      userText: row.user_text,
+      assistantText: row.assistant_text,
+    }));
+  }
+
+  markMemoryExtractionJobProcessing(id: string): void {
+    this.run(
+      "UPDATE memory_extraction_jobs SET status = 'processing', updated_at = ? WHERE id = ?",
+      nowIso(),
+      id,
+    );
+  }
+
+  completeMemoryExtractionJob(id: string): void {
+    this.run(
+      "UPDATE memory_extraction_jobs SET status = 'done', last_error = NULL, " +
+        "updated_at = ? WHERE id = ?",
+      nowIso(),
+      id,
+    );
+  }
+
+  releaseMemoryExtractionJob(id: string, error?: string): void {
+    this.run(
+      "UPDATE memory_extraction_jobs SET status = 'pending', last_error = ?, " +
+        "updated_at = ? WHERE id = ?",
+      error ?? null,
+      nowIso(),
+      id,
+    );
+  }
+
+  failMemoryExtractionJob(id: string, error: string): void {
+    this.run(
+      "UPDATE memory_extraction_jobs SET status = 'failed', attempts = attempts + 1, " +
+        "last_error = ?, updated_at = ? WHERE id = ?",
+      error.slice(0, 2000),
+      nowIso(),
+      id,
+    );
   }
 
   persistAgentMessages(

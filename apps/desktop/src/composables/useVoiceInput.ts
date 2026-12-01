@@ -23,6 +23,7 @@ export interface UseVoiceInputResult {
 export function useVoiceInput(
   ws: UseWebSocketResult,
   onText: (text: string) => void,
+  options: { onStart?: () => void } = {},
 ): UseVoiceInputResult {
   const supported = ref(
     typeof navigator !== "undefined" &&
@@ -56,6 +57,7 @@ export function useVoiceInput(
 
   async function start(): Promise<void> {
     if (!supported.value || recording.value || transcribing.value) return;
+    options.onStart?.();
     error.value = null;
     stopping = false;
     chunks = [];

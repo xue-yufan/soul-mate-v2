@@ -1,17 +1,24 @@
 <template>
     <Teleport to="body">
         <Transition name="base-modal">
-            <div v-if="open" class="base-modal-mask" @click.self="onBackdrop" @keydown="onKeydown">
+            <div
+                v-if="open"
+                class="base-modal-mask"
+                :class="{ 'is-fullscreen': fullscreen }"
+                @click.self="onBackdrop"
+                @keydown="onKeydown"
+            >
                 <div
                     ref="panel"
                     class="base-modal-panel glass-surface"
+                    :class="{ 'is-fullscreen': fullscreen }"
                     role="dialog"
                     aria-modal="true"
                     :aria-label="label"
                     tabindex="-1"
                     :style="panelStyle"
                 >
-                    <header class="base-modal-header">
+                    <header v-if="!chromeless" class="base-modal-header">
                         <div class="base-modal-header-content">
                             <slot name="header" />
                         </div>
@@ -47,6 +54,10 @@ const props = withDefaults(
         maxHeight?: string;
         closeOnBackdrop?: boolean;
         closeOnEscape?: boolean;
+        /** 铺满整个窗口，去掉遮罩留边、圆角与玻璃边框 */
+        fullscreen?: boolean;
+        /** 不渲染默认标题栏和关闭按钮，由内容自己提供 HUD */
+        chromeless?: boolean;
     }>(),
     {
         width: "600px",
@@ -55,6 +66,8 @@ const props = withDefaults(
         maxHeight: "85vh",
         closeOnBackdrop: true,
         closeOnEscape: true,
+        fullscreen: false,
+        chromeless: false,
     },
 );
 
@@ -174,6 +187,31 @@ function getFocusable(): HTMLElement[] {
     --glass-radius: var(--radius-lg, 16px);
     --glass-blur: 26px;
     --glass-tint: rgba(26, 20, 44, 0.68);
+}
+
+/* 意识海这类沉浸式场景：窗口内全屏，不再是一张浮在桌面上的卡片 */
+.base-modal-mask.is-fullscreen {
+    padding: 0;
+    background: #08040f;
+}
+
+.base-modal-panel.is-fullscreen {
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    --glass-radius: 0;
+    --glass-tint: transparent;
+}
+
+.base-modal-panel.is-fullscreen::after {
+    display: none;
 }
 
 .base-modal-header {

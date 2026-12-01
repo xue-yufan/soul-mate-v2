@@ -21,6 +21,8 @@
     "typecheck": "npm run build -w @soul-mate/agent-contracts && npm run build -w @soul-mate/agent-ts && npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "test:rust": "cargo test --manifest-path packages/embedding-core/Cargo.toml --target-dir .cargo-target && cargo test --manifest-path packages/embedding-napi/Cargo.toml --target-dir .cargo-target && cargo test --manifest-path packages/mcp-rust/Cargo.toml --target-dir .cargo-target && cargo test --manifest-path packages/agent-rust/Cargo.toml --target-dir .cargo-target && cargo test --manifest-path packages/tts-rust/Cargo.toml --target-dir .cargo-target",
+    "eval:conversations": "npm run eval:conversations -w @soul-mate/backend --",
+    "eval:memory": "npm run eval:memory -w @soul-mate/backend --",
     "smoke:electron": "npm run smoke -w soul-mate-frontend",
     "smoke:dist": "npm run smoke:dist -w soul-mate-frontend",
     "bench:embedding": "node packages/embedding-napi/benchmark.mjs",

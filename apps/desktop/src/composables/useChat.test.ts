@@ -13,13 +13,15 @@ import {
 describe("useChat", () => {
   let ws: FakeWebSocket;
   let chat: UseChatResult;
+  let tts: ReturnType<typeof createFakeTts>;
   let scope: ReturnType<typeof effectScope>;
 
   beforeEach(() => {
     vi.useFakeTimers();
     ws = createFakeWebSocket();
+    tts = createFakeTts();
     scope = effectScope();
-    chat = scope.run(() => useChat(ws.result, createFakeTts()))!;
+    chat = scope.run(() => useChat(ws.result, tts))!;
   });
 
   afterEach(() => {
@@ -72,6 +74,82 @@ describe("useChat", () => {
       },
     });
     expect(chat.isGenerating.value).toBe(false);
+  });
+
+  it("文字回合结束后仍接收同一回合继续合成的语音", () => {
+    chat.sendText("你好");
+    const requestId = textInput(ws.sent)?.request_id;
+    expect(requestId).toBeTruthy();
+    ws.emit(serverEvent("text_delta", { text: "你好" }, { request_id: requestId! }));
+    ws.emit(
+      serverEvent(
+        "run_finished",
+        {
+          tokens_in: 1,
+          tokens_out: 1,
+          model: "test-model",
+          estimated_cost: 0,
+          currency: "CNY",
+        },
+        { request_id: requestId! },
+      ),
+    );
+    const enqueueTts = vi.mocked(tts.enqueue);
+    enqueueTts.mockClear();
+
+    ws.emit(
+      serverEvent(
+        "tts_audio_chunk",
+        { audio: "late", format: "wav", text: "你好", index: 0 },
+        { request_id: requestId! },
+      ),
+    );
+
+    expect(chat.isGenerating.value).toBe(false);
+    expect(enqueueTts).toHaveBeenCalledWith("late", "wav");
+  });
+
+  it("新输入会停止旧语音，并忽略上一轮迟到的音频块", () => {
+    chat.sendText("第一轮");
+    const firstRequestId = textInput(ws.sent)?.request_id;
+    expect(firstRequestId).toBeTruthy();
+    const stopTts = vi.mocked(tts.stop);
+    const enqueueTts = vi.mocked(tts.enqueue);
+    stopTts.mockClear();
+
+    ws.emit(
+      serverEvent(
+        "tts_audio_chunk",
+        { audio: "first", format: "wav", text: "第一轮", index: 0 },
+        { request_id: firstRequestId! },
+      ),
+    );
+    expect(tts.enqueue).toHaveBeenCalledWith("first", "wav");
+
+    chat.sendText("第二轮");
+    const inputs = ws.sent.filter((message) => message.type === "text_input");
+    const secondRequestId = inputs.at(-1)?.request_id;
+    expect(secondRequestId).not.toBe(firstRequestId);
+    expect(stopTts).toHaveBeenCalledOnce();
+    enqueueTts.mockClear();
+
+    ws.emit(
+      serverEvent(
+        "tts_audio_chunk",
+        { audio: "stale", format: "wav", text: "第一轮", index: 1 },
+        { request_id: firstRequestId! },
+      ),
+    );
+    expect(tts.enqueue).not.toHaveBeenCalled();
+
+    ws.emit(
+      serverEvent(
+        "tts_audio_chunk",
+        { audio: "second", format: "wav", text: "第二轮", index: 0 },
+        { request_id: secondRequestId! },
+      ),
+    );
+    expect(tts.enqueue).toHaveBeenCalledWith("second", "wav");
   });
 
   it("权限请求通过 tool_confirm 明确允许或拒绝", () => {

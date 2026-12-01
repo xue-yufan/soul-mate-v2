@@ -98,6 +98,7 @@ export function useChat(ws: UseWebSocketResult, tts: UseTtsResult): UseChatResul
   let emotionResetTimer: ReturnType<typeof setTimeout> | null = null;
   let backendShutdown = false;
   let activeRequestId: string | null = null;
+  let speechRequestId: string | null = null;
   let lastEventSeq = 0;
   let connectionLost = false;
 
@@ -233,6 +234,8 @@ export function useChat(ws: UseWebSocketResult, tts: UseTtsResult): UseChatResul
   function handleError(data: ErrorData) {
     isGenerating.value = false;
     finishCurrentAssistant();
+    speechRequestId = null;
+    tts.stop();
 
     const local = ERROR_MESSAGES[data.code];
     const detail = data.message?.trim() ?? "";
@@ -355,6 +358,8 @@ export function useChat(ws: UseWebSocketResult, tts: UseTtsResult): UseChatResul
     const requestId = newId();
     if (!permissionReply) {
       activeRequestId = requestId;
+      speechRequestId = requestId;
+      tts.stop();
       lastEventSeq = 0;
     }
 
@@ -575,6 +580,8 @@ export function useChat(ws: UseWebSocketResult, tts: UseTtsResult): UseChatResul
     currentEmotion.value = "neutral";
     clearEmotionReset();
     activeRequestId = null;
+    speechRequestId = null;
+    tts.stop();
     lastEventSeq = 0;
     historyTotal.value = 0;
     hasMoreHistory.value = false;
@@ -599,6 +606,8 @@ export function useChat(ws: UseWebSocketResult, tts: UseTtsResult): UseChatResul
     currentExpert.value = null;
     clearEmotionReset();
     activeRequestId = null;
+    speechRequestId = null;
+    tts.stop();
     lastEventSeq = 0;
 
     finishStuckToolCards(reason);
@@ -698,6 +707,8 @@ export function useChat(ws: UseWebSocketResult, tts: UseTtsResult): UseChatResul
     clearEmotionReset();
     finishStuckToolCards("后端即将关闭");
     activeRequestId = null;
+    speechRequestId = null;
+    tts.stop();
     lastEventSeq = 0;
     appendMessage({
       id: newId(),
@@ -735,7 +746,7 @@ export function useChat(ws: UseWebSocketResult, tts: UseTtsResult): UseChatResul
   // ---------- TTS ----------
 
   ws.on("tts_audio_chunk", (e) => {
-    if (e.type === "tts_audio_chunk") {
+    if (e.type === "tts_audio_chunk" && e.request_id !== null && e.request_id === speechRequestId) {
       tts.enqueue(e.data.audio, e.data.format);
     }
   });

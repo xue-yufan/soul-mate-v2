@@ -59,4 +59,48 @@ describe("TtsStream", () => {
     expect(synthesize).toHaveBeenCalledOnce();
     expect(emitted).toEqual([chunk]);
   });
+
+  it("aborts an in-flight synthesis when stopped", async () => {
+    const observed: { signal: AbortSignal | null } = { signal: null };
+    const synthesize = vi.fn(
+      (
+        _text: string,
+        _emotion: string | null,
+        signal: AbortSignal,
+      ): Promise<AudioChunk> => {
+        observed.signal = signal;
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => reject(signal.reason),
+            { once: true },
+          );
+        });
+      },
+    );
+    const adapter = {
+      available: true,
+      synthesize,
+    } as unknown as TtsAdapter;
+    const settings = {
+      tts: {
+        sentence_min_len: 1,
+        sentence_max_len: 100,
+        max_chars_per_turn: 1000,
+      },
+    } as Settings;
+    const stream = new TtsStream(
+      settings,
+      adapter,
+      () => undefined,
+      new AbortController().signal,
+    );
+
+    stream.feed("你好。");
+    await vi.waitFor(() => expect(observed.signal).not.toBeNull());
+    stream.stop();
+
+    await expect(stream.finish()).resolves.toEqual({ chunks: 0, chars: 0 });
+    expect(observed.signal?.aborted).toBe(true);
+  });
 });

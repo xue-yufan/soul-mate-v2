@@ -4,14 +4,14 @@ import { vi } from "vitest";
 import type { UseChatResult } from "@/composables/useChat";
 import type { UseTtsResult } from "@/composables/useTts";
 import type { ConnectionStatus, UseWebSocketResult } from "@/composables/useWebSocket";
-import type { ClientMessage, ServerEvent, TextInputPayload } from "@/types/protocol";
+import type { ClientMessagePayload, ServerEvent, TextInputPayload } from "@/types/protocol";
 
 type EventHandler = (event: ServerEvent) => void;
 
 export interface FakeWebSocket {
   result: UseWebSocketResult;
   status: Ref<ConnectionStatus>;
-  sent: Array<Omit<ClientMessage, "v">>;
+  sent: ClientMessagePayload[];
   send: ReturnType<typeof vi.fn>;
   emit: (event: ServerEvent) => void;
 }
@@ -20,10 +20,10 @@ export function createFakeWebSocket(
   options: { sendResult?: boolean; status?: ConnectionStatus } = {},
 ): FakeWebSocket {
   const status = ref<ConnectionStatus>(options.status ?? "connected");
-  const sent: Array<Omit<ClientMessage, "v">> = [];
+  const sent: ClientMessagePayload[] = [];
   const handlers = new Map<string, Set<EventHandler>>();
 
-  const send = vi.fn((payload: Omit<ClientMessage, "v">): boolean => {
+  const send = vi.fn((payload: ClientMessagePayload): boolean => {
     sent.push(payload);
     return options.sendResult ?? true;
   });
@@ -107,6 +107,6 @@ export function serverEvent<T extends ServerEvent["type"], D>(
   } as Extract<ServerEvent, { type: T }>;
 }
 
-export function textInput(sent: Array<Omit<ClientMessage, "v">>): TextInputPayload | undefined {
+export function textInput(sent: ClientMessagePayload[]): TextInputPayload | undefined {
   return sent.find((message) => message.type === "text_input") as TextInputPayload | undefined;
 }

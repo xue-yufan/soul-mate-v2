@@ -47,6 +47,32 @@ describe("前端基础组件", () => {
     wrapper.unmount();
   });
 
+  it("BaseModal 全屏/无标题栏模式保留 Esc 关闭", async () => {
+    const wrapper = mount(BaseModal, {
+      props: {
+        open: true,
+        label: "沉浸界面",
+        fullscreen: true,
+        chromeless: true,
+      },
+      slots: {
+        default: '<button class="inside">内部按钮</button>',
+      },
+    });
+
+    const panel = document.querySelector(".base-modal-panel");
+    expect(panel?.classList.contains("is-fullscreen")).toBe(true);
+    expect(document.querySelector(".base-modal-header")).toBeNull();
+    expect(document.querySelector(".base-modal-mask")?.classList.contains("is-fullscreen")).toBe(
+      true,
+    );
+
+    panel?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await nextTick();
+    expect(wrapper.emitted("update:open")?.at(-1)).toEqual([false]);
+    wrapper.unmount();
+  });
+
   it("BaseTabs 支持方向键切换并暴露 tab/panel 关系", async () => {
     const wrapper = mount(BaseTabs, {
       props: {

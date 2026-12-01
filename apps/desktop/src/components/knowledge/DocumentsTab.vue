@@ -30,7 +30,7 @@
                 <span class="count">共 {{ total }} 个文档</span>
             </div>
 
-            <div v-if="showImport" class="import-form">
+            <div v-if="showImport" v-reveal="{ delay: 20 }" class="import-form">
                 <BaseField label="文档标题">
                     <template #default="{ controlId }">
                         <input
@@ -71,61 +71,64 @@
             <div class="list">
                 <div v-if="items.length === 0 && !loading" class="empty">暂无文档</div>
 
-                <div
-                    v-for="item in items"
-                    :key="item.id"
-                    class="item"
-                    :class="{ 'item-deleted': item.status === 'deleted' }"
-                >
-                    <div class="item-row">
-                        <span class="title">
-                            {{ item.title }}
-                            <span v-if="item.status !== 'active'" class="status-tag">
-                                {{ item.status === "deleted" ? "已删除" : "已归档" }}
+                <TransitionGroup name="knowledge-item" tag="div" class="item-stack">
+                    <div
+                        v-for="(item, index) in items"
+                        :key="item.id"
+                        v-reveal="{ delay: Math.min(index, 8) * 35 }"
+                        class="item"
+                        :class="{ 'item-deleted': item.status === 'deleted' }"
+                    >
+                        <div class="item-row">
+                            <span class="title">
+                                {{ item.title }}
+                                <span v-if="item.status !== 'active'" class="status-tag">
+                                    {{ item.status === "deleted" ? "已删除" : "已归档" }}
+                                </span>
                             </span>
-                        </span>
-                        <span class="meta">
-                            {{ item.chunk_count }} 块 ·
-                            {{ formatSize(item.size_bytes) }}
-                        </span>
-                    </div>
+                            <span class="meta">
+                                {{ item.chunk_count }} 块 ·
+                                {{ formatSize(item.size_bytes) }}
+                            </span>
+                        </div>
 
-                    <div v-if="item.source" class="source">来源：{{ item.source }}</div>
+                        <div v-if="item.source" class="source">来源：{{ item.source }}</div>
 
-                    <div class="item-actions">
-                        <button
-                            v-if="item.status === 'active'"
-                            class="link-btn"
-                            @click="toggleChunks(item)"
-                        >
-                            {{ expandedId === item.id ? "收起片段" : "查看片段" }}
-                        </button>
+                        <div class="item-actions">
+                            <button
+                                v-if="item.status === 'active'"
+                                class="link-btn"
+                                @click="toggleChunks(item)"
+                            >
+                                {{ expandedId === item.id ? "收起片段" : "查看片段" }}
+                            </button>
 
-                        <button
-                            v-if="item.status !== 'deleted'"
-                            class="link-btn danger"
-                            @click="removeItem(item)"
-                        >
-                            删除
-                        </button>
+                            <button
+                                v-if="item.status !== 'deleted'"
+                                class="link-btn danger"
+                                @click="removeItem(item)"
+                            >
+                                删除
+                            </button>
 
-                        <button
-                            v-if="item.status !== 'active'"
-                            class="link-btn"
-                            @click="restoreItem(item)"
-                        >
-                            恢复
-                        </button>
-                    </div>
+                            <button
+                                v-if="item.status !== 'active'"
+                                class="link-btn"
+                                @click="restoreItem(item)"
+                            >
+                                恢复
+                            </button>
+                        </div>
 
-                    <div v-if="expandedId === item.id" class="chunks">
-                        <div v-if="chunksLoading" class="chunks-loading">加载中...</div>
-                        <div v-for="c in chunks" :key="c.id" class="chunk">
-                            <div class="chunk-index">#{{ c.index }}</div>
-                            <div class="chunk-content">{{ c.content }}</div>
+                        <div v-if="expandedId === item.id" class="chunks">
+                            <div v-if="chunksLoading" class="chunks-loading">加载中...</div>
+                            <div v-for="c in chunks" :key="c.id" class="chunk">
+                                <div class="chunk-index">#{{ c.index }}</div>
+                                <div class="chunk-content">{{ c.content }}</div>
+                            </div>
                         </div>
                     </div>
-                </div>
+                </TransitionGroup>
             </div>
         </template>
     </div>
@@ -138,6 +141,7 @@ import { documentsApi } from "@/api/documents";
 import { isApiError } from "@/api/http";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
+import vReveal from "@/directives/reveal";
 import type { DocumentChunk, DocumentItem } from "@/types/knowledge";
 
 const props = defineProps<{
@@ -418,6 +422,37 @@ watch(
     flex: 1;
     overflow-y: auto;
     padding: 12px 20px;
+}
+
+.item-stack {
+    display: flex;
+    flex-direction: column;
+}
+
+.knowledge-item-enter-active {
+    transition:
+        opacity 180ms ease,
+        transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.knowledge-item-enter-from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.99);
+}
+
+.knowledge-item-leave-active {
+    transition:
+        opacity 140ms ease,
+        transform 160ms ease;
+}
+
+.knowledge-item-leave-to {
+    opacity: 0;
+    transform: scale(0.985);
+}
+
+.knowledge-item-move {
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .empty {

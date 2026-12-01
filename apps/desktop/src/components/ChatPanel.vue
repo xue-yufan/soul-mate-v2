@@ -16,23 +16,31 @@
                 <button class="load-more-btn" @click="onLoadMore">加载更早的消息</button>
             </div>
 
-            <template v-for="(msg, idx) in chat.messages.value" :key="msg.id">
-                <ToolCallCard v-if="msg.role === 'tool'" :message="msg" />
-                <MessageBubble v-else :message="msg">
-                    <template
-                        v-if="msg.role === 'assistant' && !msg.streaming && isLastAssistant(idx)"
-                        #actions
-                    >
-                        <button
-                            class="meta-btn"
-                            :disabled="chat.isGenerating.value || chat.historyLoading.value"
-                            @click="onRegenerate"
+            <TransitionGroup
+                :name="skipMessageAnimation ? 'message-static' : 'message'"
+                tag="div"
+                class="message-stack"
+            >
+                <div v-for="(msg, idx) in chat.messages.value" :key="msg.id" class="message-item">
+                    <ToolCallCard v-if="msg.role === 'tool'" :message="msg" />
+                    <MessageBubble v-else :message="msg">
+                        <template
+                            v-if="
+                                msg.role === 'assistant' && !msg.streaming && isLastAssistant(idx)
+                            "
+                            #actions
                         >
-                            重新生成
-                        </button>
-                    </template>
-                </MessageBubble>
-            </template>
+                            <button
+                                class="meta-btn"
+                                :disabled="chat.isGenerating.value || chat.historyLoading.value"
+                                @click="onRegenerate"
+                            >
+                                重新生成
+                            </button>
+                        </template>
+                    </MessageBubble>
+                </div>
+            </TransitionGroup>
 
             <div v-if="chat.messages.value.length === 0" class="empty-hint">说点什么吧</div>
 
@@ -53,8 +61,20 @@
                     `是否允许执行「${chat.pendingConfirm.value.tool}」？`
                 }}
             </span>
-            <button class="confirm-btn allow" @click="onConfirmTool(true)">允许</button>
-            <button class="confirm-btn deny" @click="onConfirmTool(false)">拒绝</button>
+            <button
+                class="confirm-btn allow pointer-glow"
+                @pointermove="updatePointerGlow"
+                @click="onConfirmTool(true)"
+            >
+                允许
+            </button>
+            <button
+                class="confirm-btn deny pointer-glow"
+                @pointermove="updatePointerGlow"
+                @click="onConfirmTool(false)"
+            >
+                拒绝
+            </button>
         </div>
 
         <div class="input-area">
@@ -71,7 +91,12 @@
                 :disabled="!connected"
                 @keydown="onKeydown"
             />
-            <button class="send-btn" :disabled="!canSend" @click="onSend">
+            <button
+                class="send-btn pointer-glow"
+                :disabled="!canSend"
+                @pointermove="updatePointerGlow"
+                @click="onSend"
+            >
                 {{
                     chat.pendingConfirm.value
                         ? "回复"
@@ -91,6 +116,7 @@ import MessageBubble from "./MessageBubble.vue";
 import ToolCallCard from "./chat/ToolCallCard.vue";
 import type { UseChatResult } from "@/composables/useChat";
 import type { ConnectionStatus } from "@/composables/useWebSocket";
+import { updatePointerGlow } from "@/utils/pointerGlow";
 
 const props = defineProps<{
     chat: UseChatResult;
@@ -102,6 +128,7 @@ const listRef = ref<HTMLElement | null>(null);
 
 // 加载更早的消息时不要滚到底部——用户正在往回翻
 let skipNextScroll = false;
+const skipMessageAnimation = ref(false);
 
 const connected = computed(() => props.connectionStatus === "connected");
 
@@ -137,7 +164,14 @@ async function onClearAll() {
 
 async function onLoadMore() {
     skipNextScroll = true;
-    await props.chat.loadMoreHistory();
+    skipMessageAnimation.value = true;
+    try {
+        await props.chat.loadMoreHistory();
+    } finally {
+        // 等 Vue 把旧消息按无动画模式渲染完，再恢复新消息动效。
+        await nextTick();
+        skipMessageAnimation.value = false;
+    }
 }
 
 function onRegenerate() {
@@ -284,6 +318,39 @@ watch(waitingHint, scrollToBottom);
 
 .message-list::-webkit-scrollbar-thumb:hover {
     background: rgba(167, 139, 250, 0.35);
+}
+
+.message-stack,
+.message-item {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.message-enter-active {
+    transition:
+        opacity 180ms ease,
+        transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.message-enter-from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+}
+
+.message-leave-active {
+    transition:
+        opacity 120ms ease,
+        transform 120ms ease;
+}
+
+.message-leave-to {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.99);
+}
+
+.message-move {
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .load-more {

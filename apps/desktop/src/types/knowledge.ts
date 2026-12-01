@@ -3,10 +3,19 @@
 export interface MemoryFact {
   id: string;
   type: string;
+  subject: string | null;
   content: string;
+  evidence: string | null;
   importance: number;
+  confidence: number;
   source: string | null;
+  source_user_message_id: string | null;
+  source_assistant_message_id: string | null;
   status: string;
+  superseded_by: string | null;
+  pinned: boolean;
+  pinned_at: string | null;
+  last_confirmed_at: string;
   created_at: string;
   updated_at: string;
 }
@@ -16,10 +25,124 @@ export interface MemoryFactListResponse {
   items: MemoryFact[];
 }
 
+export interface MemoryGraphNode extends MemoryFact {
+  cluster_id: string;
+}
+
+export interface MemoryGraphEdge {
+  id: string;
+  type: "subject_thread" | "superseded_by";
+  source: string;
+  target: string;
+}
+
+export interface MemoryGraphCluster {
+  id: string;
+  type: string;
+  label: string;
+  count: number;
+}
+
+export interface MemoryGraphResponse {
+  nodes: MemoryGraphNode[];
+  edges: MemoryGraphEdge[];
+  clusters: MemoryGraphCluster[];
+  stats: {
+    total: number;
+    active: number;
+    superseded: number;
+    deleted: number;
+  };
+}
+
+export interface MemoryRecallTraceItem {
+  id: string;
+  content: string;
+  type: string;
+  subject: string | null;
+  lexical_score: number;
+  semantic_score: number;
+  final_score: number;
+  reasons: string[];
+}
+
+export interface MemoryRecallTraceGroup {
+  kind: "memory" | "worldbook" | "document";
+  title: string;
+  candidate_count: number;
+  selected_count: number;
+  items: MemoryRecallTraceItem[];
+}
+
+export interface MemoryRecallTrace {
+  query: string;
+  text: string;
+  duration_ms: number;
+  semantic_requested: boolean;
+  semantic_used: boolean;
+  semantic_fallback: boolean;
+  groups: MemoryRecallTraceGroup[];
+}
+
+export interface MemoryRecallMetrics {
+  requests: number;
+  empty_results: number;
+  failures: number;
+  semantic_requests: number;
+  semantic_fallbacks: number;
+  total_duration_ms: number;
+  average_duration_ms: number;
+  last_duration_ms: number;
+  last_selected_count: number;
+}
+
+export interface MemoryConflict {
+  id: string;
+  kind: "same_subject" | "near_duplicate";
+  severity: "high" | "medium";
+  reason: string;
+  similarity: number;
+  recommended_keep_id: string;
+  items: MemoryFact[];
+}
+
+export interface MemoryConflictList {
+  total: number;
+  items: MemoryConflict[];
+}
+
+export interface MemoryConflictResolution {
+  keep: MemoryFact;
+  resolved_count: number;
+  resolved_ids: string[];
+}
+
+export interface PreferenceProfile {
+  topicKey: string;
+  label: string;
+  type: string;
+  score: number;
+  confidence: number;
+  signalCount: number;
+  sourceFactIds: string[];
+  sourceContents: string[];
+  lastSignalAt: string;
+  expiresAt: string;
+  updatedAt: string;
+}
+
+export interface PreferenceProfileListResponse {
+  total: number;
+  items: PreferenceProfile[];
+}
+
 export interface MemoryFactUpdatePayload {
+  subject?: string | null;
   content?: string;
   importance?: number;
-  status?: "active" | "archived" | "deleted";
+  confidence?: number;
+  pinned?: boolean;
+  status?: "active" | "archived" | "deleted" | "superseded";
 }
 
 // ---------- 文档 ----------

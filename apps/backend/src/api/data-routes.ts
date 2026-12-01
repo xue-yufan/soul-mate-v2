@@ -50,7 +50,10 @@ export function registerDataRoutes(
     }
     return reply
       .type("application/vnd.sqlite3")
-      .header("Content-Disposition", `attachment; filename="${backup.fileName}"`)
+      .header(
+        "Content-Disposition",
+        `attachment; filename="${backup.fileName}"`,
+      )
       .header("Content-Length", String(backup.sizeBytes))
       .send(fs.createReadStream(backup.path));
   });
@@ -113,7 +116,10 @@ export function registerDataRoutes(
   });
 
   app.get("/memory/facts", async (request) => {
-    requireFeature(runtime.settings.features.memory, "记忆模块未开启（features.memory=false）");
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
     const query = request.query as Record<string, unknown>;
     return runtime.memory.list(
       queryString(query.status),
@@ -123,25 +129,95 @@ export function registerDataRoutes(
     );
   });
 
+  app.get("/memory/graph", async (request) => {
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
+    const query = request.query as Record<string, unknown>;
+    return runtime.memory.graph(
+      queryInt(query.limit, 300, 1, 500),
+      String(query.include_deleted) === "true",
+    );
+  });
+
+  app.post("/memory/recall", async (request) => {
+    requireFeature(
+      runtime.settings.features.memory || runtime.settings.features.rag,
+      "记忆与 RAG 模块均未开启",
+    );
+    const body = (request.body ?? {}) as { query?: unknown };
+    const query = typeof body.query === "string" ? body.query.trim() : "";
+    if (!query) throw new HttpError(400, "query 不能为空");
+    if (query.length > 4_000)
+      throw new HttpError(400, "query 不能超过 4000 字");
+    return runtime.recall.recallWithTrace(query);
+  });
+
+  app.get("/memory/recall/metrics", async () => {
+    requireFeature(
+      runtime.settings.features.memory || runtime.settings.features.rag,
+      "记忆与 RAG 模块均未开启",
+    );
+    return runtime.recall.metrics();
+  });
+
+  app.get("/memory/preferences", async (request) => {
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
+    const query = request.query as Record<string, unknown>;
+    const limit = queryInt(query.limit, 30, 1, 100);
+    const profiles = runtime.preferences.recalculate(limit);
+    return { total: profiles.length, items: profiles };
+  });
+
+  app.post("/memory/preferences/recalculate", async (request) => {
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
+    const body = (request.body ?? {}) as { limit?: number };
+    const profiles = runtime.preferences.recalculate(
+      Number.isFinite(Number(body.limit))
+        ? Math.max(1, Math.min(100, Number(body.limit)))
+        : 30,
+    );
+    return { total: profiles.length, items: profiles };
+  });
+
   app.get("/memory/facts/:id", async (request) => {
-    requireFeature(runtime.settings.features.memory, "记忆模块未开启（features.memory=false）");
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
     const fact = runtime.memory.get((request.params as { id: string }).id);
     if (!fact) throw new HttpError(404, "记忆不存在");
     return fact;
   });
 
   app.patch("/memory/facts/:id", async (request) => {
-    requireFeature(runtime.settings.features.memory, "记忆模块未开启（features.memory=false）");
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
     const id = (request.params as { id: string }).id;
     const body = (request.body ?? {}) as {
+      subject?: string | null;
       content?: string;
       importance?: number;
-      status?: "active" | "archived" | "deleted";
+      confidence?: number;
+      status?: "active" | "archived" | "deleted" | "superseded";
+      pinned?: boolean;
     };
     if (
+      body.subject === undefined &&
       body.content === undefined &&
       body.importance === undefined &&
-      body.status === undefined
+      body.confidence === undefined &&
+      body.status === undefined &&
+      body.pinned === undefined
     ) {
       throw new HttpError(400, "至少提供一个可更新字段");
     }
@@ -150,8 +226,39 @@ export function registerDataRoutes(
     return updated;
   });
 
+  app.get("/memory/conflicts", async (request) => {
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
+    const query = request.query as Record<string, unknown>;
+    return runtime.memory.conflicts(queryInt(query.limit, 50, 1, 100));
+  });
+
+  app.post("/memory/conflicts/resolve", async (request) => {
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
+    const body = (request.body ?? {}) as {
+      keep_id?: unknown;
+      conflict_ids?: unknown;
+    };
+    const keepId = typeof body.keep_id === "string" ? body.keep_id.trim() : "";
+    if (!keepId) throw new HttpError(400, "keep_id 不能为空");
+    const conflictIds = Array.isArray(body.conflict_ids)
+      ? body.conflict_ids.map(String).filter(Boolean)
+      : [];
+    const resolved = runtime.memory.resolveConflict(keepId, conflictIds);
+    if (!resolved) throw new HttpError(404, "要保留的活跃记忆不存在");
+    return resolved;
+  });
+
   app.delete("/memory/facts/:id", async (request) => {
-    requireFeature(runtime.settings.features.memory, "记忆模块未开启（features.memory=false）");
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
     const id = (request.params as { id: string }).id;
     const hard = String((request.query as { hard?: unknown }).hard) === "true";
     if (!runtime.memory.remove(id, hard)) {
@@ -161,15 +268,23 @@ export function registerDataRoutes(
   });
 
   app.post("/memory/facts/:id/restore", async (request) => {
-    requireFeature(runtime.settings.features.memory, "记忆模块未开启（features.memory=false）");
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
     const id = (request.params as { id: string }).id;
     const restored = runtime.memory.restore(id);
-    if (!restored) throw new HttpError(400, "只有 deleted 状态可恢复");
+    if (!restored) {
+      throw new HttpError(400, "只有 deleted 或 superseded 状态可恢复");
+    }
     return restored;
   });
 
   app.get("/memory/audit", async (request) => {
-    requireFeature(runtime.settings.features.memory, "记忆模块未开启（features.memory=false）");
+    requireFeature(
+      runtime.settings.features.memory,
+      "记忆模块未开启（features.memory=false）",
+    );
     const query = request.query as Record<string, unknown>;
     const eventType =
       queryString(query.event_type) === "all"
@@ -186,11 +301,18 @@ export function registerDataRoutes(
   });
 
   app.get("/documents", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const query = request.query as Record<string, unknown>;
     const rawStatus = query.status;
     const status =
-      rawStatus === undefined ? "active" : rawStatus === "" ? undefined : String(rawStatus);
+      rawStatus === undefined
+        ? "active"
+        : rawStatus === ""
+          ? undefined
+          : String(rawStatus);
     return runtime.documents.list(
       status,
       queryInt(query.limit, 100, 1, 500),
@@ -199,21 +321,30 @@ export function registerDataRoutes(
   });
 
   app.get("/documents/:id", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const doc = runtime.documents.get((request.params as { id: string }).id);
     if (!doc) throw new HttpError(404, "文档不存在");
     return doc;
   });
 
   app.get("/documents/:id/chunks", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const id = (request.params as { id: string }).id;
     if (!runtime.documents.get(id)) throw new HttpError(404, "文档不存在");
     return runtime.documents.chunks(id);
   });
 
   app.post("/documents", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const body = request.body as {
       title?: string;
       content?: string;
@@ -231,12 +362,18 @@ export function registerDataRoutes(
         ...(body.mime_type ? { mime_type: body.mime_type } : {}),
       });
     } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : String(error));
+      throw new HttpError(
+        400,
+        error instanceof Error ? error.message : String(error),
+      );
     }
   });
 
   app.patch("/documents/:id", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const id = (request.params as { id: string }).id;
     const body = (request.body ?? {}) as { title?: string; status?: string };
     if (body.title === undefined && body.status === undefined) {
@@ -254,7 +391,10 @@ export function registerDataRoutes(
   });
 
   app.delete("/documents/:id", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const id = (request.params as { id: string }).id;
     const hard = String((request.query as { hard?: unknown }).hard) === "true";
     if (!runtime.documents.remove(id, hard)) {
@@ -264,11 +404,18 @@ export function registerDataRoutes(
   });
 
   app.get("/worldbook", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const query = request.query as Record<string, unknown>;
     const rawStatus = query.status;
     const status =
-      rawStatus === undefined ? "active" : rawStatus === "" ? undefined : String(rawStatus);
+      rawStatus === undefined
+        ? "active"
+        : rawStatus === ""
+          ? undefined
+          : String(rawStatus);
     return runtime.worldbook.list(
       status,
       queryInt(query.limit, 100, 1, 500),
@@ -277,14 +424,20 @@ export function registerDataRoutes(
   });
 
   app.get("/worldbook/:id", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const entry = runtime.worldbook.get((request.params as { id: string }).id);
     if (!entry) throw new HttpError(404, "条目不存在");
     return entry;
   });
 
   app.post("/worldbook", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const body = request.body as {
       title?: string;
       content?: string;
@@ -307,7 +460,10 @@ export function registerDataRoutes(
   });
 
   app.patch("/worldbook/:id", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const id = (request.params as { id: string }).id;
     const body = (request.body ?? {}) as Record<string, unknown>;
     if (Object.keys(body).length === 0) {
@@ -329,7 +485,10 @@ export function registerDataRoutes(
   });
 
   app.delete("/worldbook/:id", async (request) => {
-    requireFeature(runtime.settings.features.rag, "RAG 模块未开启（features.rag=false）");
+    requireFeature(
+      runtime.settings.features.rag,
+      "RAG 模块未开启（features.rag=false）",
+    );
     const id = (request.params as { id: string }).id;
     const hard = String((request.query as { hard?: unknown }).hard) === "true";
     if (!runtime.worldbook.remove(id, hard)) {

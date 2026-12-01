@@ -128,7 +128,7 @@ export class OpenAICompatibleModel implements ModelPort {
       messages: messages.map(toOpenAiMessage),
       stream: true,
       stream_options: { include_usage: true },
-      temperature: this.config.temperature,
+      temperature: options.temperature ?? this.config.temperature,
       max_tokens: this.config.max_tokens,
     };
     if (options.tools?.length) {

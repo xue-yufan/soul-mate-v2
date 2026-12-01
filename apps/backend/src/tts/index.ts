@@ -447,6 +447,8 @@ export class TtsAdapter {
 export class TtsStream {
   private readonly splitter: SentenceSplitter;
   private readonly queue: string[] = [];
+  private readonly stopController = new AbortController();
+  private readonly signal: AbortSignal;
   private drainPromise: Promise<void> | null = null;
   private emotion: string | null = null;
   private chunks = 0;
@@ -457,9 +459,10 @@ export class TtsStream {
     private readonly settings: Settings,
     private readonly adapter: TtsAdapter,
     private readonly emit: (chunk: AudioChunk, index: number) => void,
-    private readonly signal: AbortSignal,
+    signal: AbortSignal,
   ) {
     this.splitter = new SentenceSplitter(settings.tts);
+    this.signal = AbortSignal.any([signal, this.stopController.signal]);
   }
 
   get enabled(): boolean {
@@ -479,8 +482,10 @@ export class TtsStream {
   }
 
   async finish(): Promise<{ chunks: number; chars: number }> {
-    if (!this.enabled || this.stopped) return { chunks: 0, chars: 0 };
-    for (const sentence of this.splitter.flush()) this.queue.push(sentence);
+    if (!this.enabled) return { chunks: 0, chars: 0 };
+    if (!this.stopped) {
+      for (const sentence of this.splitter.flush()) this.queue.push(sentence);
+    }
     while (
       !this.stopped &&
       (this.queue.length > 0 || this.drainPromise !== null)
@@ -491,8 +496,10 @@ export class TtsStream {
   }
 
   stop(): void {
+    if (this.stopped) return;
     this.stopped = true;
     this.queue.length = 0;
+    this.stopController.abort(new Error("TTS stream stopped"));
   }
 
   private ensureDrain(): Promise<void> {

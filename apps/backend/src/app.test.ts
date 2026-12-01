@@ -174,6 +174,134 @@ describe("local API security", () => {
     }
   });
 
+  it("returns an explainable memory recall trace and runtime metrics", async () => {
+    const { runtime, temp } = testRuntime();
+    runtime.settings.features.memory = true;
+    runtime.settings.features.rag = false;
+    runtime.settings.paths.embed_model_dir = null;
+    runtime.memory.storeFact({
+      type: "preference",
+      subject: "常喝饮品",
+      content: "用户喜欢乌龙茶。",
+      evidence: "我平时都喝乌龙茶。",
+      importance: 0.8,
+      confidence: 0.9,
+    });
+    const app = await buildApp(runtime);
+    try {
+      const recalled = await app.inject({
+        method: "POST",
+        url: "/memory/recall",
+        headers: { authorization: "Bearer test-token" },
+        payload: { query: "乌龙茶" },
+      });
+      expect(recalled.statusCode).toBe(200);
+      expect(recalled.json()).toMatchObject({
+        query: "乌龙茶",
+        semantic_requested: false,
+        semantic_used: false,
+        groups: [
+          {
+            kind: "memory",
+            selected_count: 1,
+            items: [
+              expect.objectContaining({
+                subject: "常喝饮品",
+                reasons: expect.arrayContaining([
+                  expect.stringContaining("词项匹配"),
+                ]),
+              }),
+            ],
+          },
+        ],
+      });
+
+      const metrics = await app.inject({
+        method: "GET",
+        url: "/memory/recall/metrics",
+        headers: { authorization: "Bearer test-token" },
+      });
+      expect(metrics.statusCode).toBe(200);
+      expect(metrics.json()).toMatchObject({
+        requests: 1,
+        failures: 0,
+        last_selected_count: 1,
+      });
+    } finally {
+      await app.close();
+      await runtime.close();
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it("pins memory facts and resolves detected conflicts", async () => {
+    const { runtime, temp } = testRuntime();
+    runtime.settings.features.memory = true;
+    runtime.settings.features.rag = false;
+    runtime.settings.paths.embed_model_dir = null;
+    const pinned = runtime.memory.storeFact({
+      type: "preference",
+      subject: "常喝饮品",
+      content: "用户喜欢咖啡。",
+      importance: 0.8,
+      confidence: 0.8,
+    });
+    const app = await buildApp(runtime);
+    try {
+      const pin = await app.inject({
+        method: "PATCH",
+        url: `/memory/facts/${pinned.id}`,
+        headers: { authorization: "Bearer test-token" },
+        payload: { pinned: true },
+      });
+      expect(pin.statusCode).toBe(200);
+      expect(pin.json()).toMatchObject({ pinned: true });
+
+      const newer = runtime.memory.storeFact({
+        type: "preference",
+        subject: "常喝饮品",
+        content: "用户现在更喜欢乌龙茶。",
+        importance: 0.9,
+        confidence: 0.9,
+      });
+      const conflicts = await app.inject({
+        method: "GET",
+        url: "/memory/conflicts",
+        headers: { authorization: "Bearer test-token" },
+      });
+      expect(conflicts.statusCode).toBe(200);
+      expect(conflicts.json()).toMatchObject({
+        total: expect.any(Number),
+        items: expect.arrayContaining([
+          expect.objectContaining({
+            kind: "same_subject",
+            recommended_keep_id: pinned.id,
+          }),
+        ]),
+      });
+
+      const resolved = await app.inject({
+        method: "POST",
+        url: "/memory/conflicts/resolve",
+        headers: { authorization: "Bearer test-token" },
+        payload: { keep_id: pinned.id, conflict_ids: [newer.id] },
+      });
+      expect(resolved.statusCode).toBe(200);
+      expect(resolved.json()).toMatchObject({
+        resolved_count: 1,
+        keep: { id: pinned.id, status: "active", pinned: true },
+      });
+      expect(runtime.memory.get(newer.id)).toMatchObject({
+        status: "superseded",
+        superseded_by: pinned.id,
+      });
+    } finally {
+      await app.close();
+      await runtime.close();
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
   it("accepts a natural permission reply and broadcasts shutdown", async () => {
     const { runtime, temp } = testRuntime();
     runtime.settings.features.tools = true;
@@ -277,9 +405,9 @@ describe("local API security", () => {
         socket.on("error", reject);
       });
 
-      expect(events.some((event) => event.type === "tool_confirm_request")).toBe(
-        true,
-      );
+      expect(
+        events.some((event) => event.type === "tool_confirm_request"),
+      ).toBe(true);
       expect(events.some((event) => event.type === "tool_result")).toBe(true);
       expect(events.at(-1)?.type).toBe("server_shutdown");
       const persisted = runtime.database.listMessages("default", 100, 0);
@@ -292,8 +420,7 @@ describe("local API security", () => {
       ).toBe(true);
       expect(
         persisted.some(
-          (message) =>
-            message.role === "user" && message.content === "可以",
+          (message) => message.role === "user" && message.content === "可以",
         ),
       ).toBe(true);
     } finally {
@@ -307,6 +434,7 @@ describe("local API security", () => {
     const { runtime, temp } = testRuntime();
     runtime.settings.features.memory = true;
     runtime.settings.features.rag = false;
+    runtime.settings.memory.extract_per_turn = false;
     runtime.settings.features.tools = false;
     runtime.settings.features.tts = false;
     runtime.settings.paths.embed_model_dir = null;
@@ -393,8 +521,7 @@ describe("local API security", () => {
       expect(
         events.filter(
           (event) =>
-            event.type === "error" &&
-            event.data.code === "memory_unavailable",
+            event.type === "error" && event.data.code === "memory_unavailable",
         ),
       ).toHaveLength(1);
     } finally {

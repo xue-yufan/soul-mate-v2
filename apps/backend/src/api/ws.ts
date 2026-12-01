@@ -43,6 +43,7 @@ class Connection {
   authenticated: boolean;
   memoryUnavailableNotified = false;
   transcribing: AbortController | null = null;
+  private readonly speechStreams = new Set<TtsStream>();
 
   constructor(
     readonly socket: WebSocket,
@@ -120,6 +121,21 @@ class Connection {
       "memory_unavailable",
       `记忆检索不可用（${reason}），本轮回复不会使用长期记忆`,
     );
+  }
+
+  trackSpeech(stream: TtsStream): void {
+    this.speechStreams.add(stream);
+  }
+
+  untrackSpeech(stream: TtsStream): void {
+    this.speechStreams.delete(stream);
+  }
+
+  stopSpeech(): void {
+    for (const stream of this.speechStreams) {
+      stream.stop();
+    }
+    this.speechStreams.clear();
   }
 
   sendCaptureRequest(event: {
@@ -452,6 +468,8 @@ async function handleTextInput(
     connection.notifyMemoryUnavailable(memoryReason);
   }
 
+  // 新一轮文字请求会立即取代上一轮仍在播放或合成的语音。
+  connection.stopSpeech();
   const controller = new AbortController();
   if (
     !runtime.runs.start({
@@ -497,6 +515,7 @@ async function handleTextInput(
   >();
   let fullText = "";
   let finished = false;
+  let ttsDetached = false;
 
   try {
     for await (const event of runtime.kernel.run(
@@ -559,18 +578,16 @@ async function handleTextInput(
             settings.cost.currency,
           );
 
-          const ttsResult = await tts.finish();
-          if (lastAssistantId.value && ttsResult.chars > 0) {
-            runtime.database.updateTtsChars(
-              lastAssistantId.value,
-              ttsResult.chars,
-            );
-          }
-          connection.send(
-            "tts_finished",
-            { chunks: ttsResult.chunks, chars: ttsResult.chars },
-            { requestId, sessionId },
-          );
+          ttsDetached = true;
+          connection.trackSpeech(tts);
+          finishSpeechInBackground({
+            connection,
+            tts,
+            requestId,
+            sessionId,
+            assistantMessageId: lastAssistantId.value,
+            database: runtime.database,
+          });
           connection.send(
             "run_finished",
             {
@@ -589,7 +606,13 @@ async function handleTextInput(
             .catch((error: unknown) => {
               console.warn("[摘要] 后台更新失败：", error);
             });
-          void runtime.extractor.extract(userText, fullText);
+          void runtime.extractor.extract({
+            sessionId,
+            userText,
+            assistantText: fullText,
+            sourceUserId: userMessageId,
+            sourceAssistantId: lastAssistantId.value,
+          });
         },
       });
       if (event.type === "error") {
@@ -613,8 +636,41 @@ async function handleTextInput(
       );
     }
   } finally {
-    tts.stop();
+    if (!ttsDetached) tts.stop();
   }
+}
+
+function finishSpeechInBackground(input: {
+  connection: Connection;
+  tts: TtsStream;
+  requestId: string;
+  sessionId: string;
+  assistantMessageId: string | null;
+  database: Runtime["database"];
+}): void {
+  void (async () => {
+    try {
+      const result = await input.tts.finish();
+      if (input.assistantMessageId && result.chars > 0) {
+        input.database.updateTtsChars(input.assistantMessageId, result.chars);
+      }
+      input.connection.send(
+        "tts_finished",
+        { chunks: result.chunks, chars: result.chars },
+        {
+          requestId: input.requestId,
+          sessionId: input.sessionId,
+          record: false,
+        },
+      );
+    } catch (error) {
+      if (input.connection.socket.readyState !== input.connection.socket.CLOSED) {
+        console.warn("[语音] 后台合成结束异常：", error);
+      }
+    } finally {
+      input.connection.untrackSpeech(input.tts);
+    }
+  })();
 }
 
 async function forwardAgentEvent(
@@ -971,6 +1027,10 @@ export function registerWebSocket(
           );
           return;
         }
+        if (type === "stop_speech") {
+          connection.stopSpeech();
+          return;
+        }
         if (type === "tool_confirm") {
           const data =
             typeof message.data === "object" && message.data !== null
@@ -1016,6 +1076,7 @@ export function registerWebSocket(
 
       socket.on("close", () => {
         connection.transcribing?.abort(new Error("连接已断开"));
+        connection.stopSpeech();
         runtime.realtime.unregister(connection);
         if (runtime.runs.hasActiveClient(connection.id)) {
           const disconnectedId = connection.id;

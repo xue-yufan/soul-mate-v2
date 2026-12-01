@@ -32,7 +32,7 @@ import {
 } from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import type { MouthSignal } from "@/composables/useTts";
 import type { Emotion } from "@/types/protocol";
@@ -101,6 +101,7 @@ const props = defineProps<{
     speaking: boolean;
     /** TTS 实时算出来的张嘴包络；没传时退化成正弦假口型 */
     mouth?: MouthSignal;
+    paused?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -111,7 +112,7 @@ const emit = defineEmits<{
 
 const containerRef = ref<HTMLDivElement | null>(null);
 const state = ref<"loading" | "ready" | "failed">("loading");
-const note = ref("3D 模型载入中…");
+const note = ref("");
 
 // three 的对象不放 ref：它们是长生命周期的可变对象，进响应式系统只会平白多一层 proxy
 let renderer: WebGLRenderer | null = null;
@@ -121,7 +122,9 @@ let vrm: VRM | null = null;
 let modelBounds: Box3 | null = null;
 let environmentMap: Texture | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let visibilityObserver: IntersectionObserver | null = null;
 let frameId = 0;
+let isIntersecting = false;
 const timer = new Timer();
 const raycaster = new Raycaster();
 const pointerNdc = new Vector2();
@@ -192,6 +195,9 @@ function applySize(): void {
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     fitCamera();
+    if (!canRender()) {
+        renderStaticFrame();
+    }
 }
 
 /** 眨眼：three-vrm 不自动眨眼，得自己给 blink 打拍子 */
@@ -474,9 +480,50 @@ function onPointerLeave(): void {
     }
 }
 
-function tick(timestamp?: number): void {
+function canRender(): boolean {
+    return (
+        Boolean(renderer && scene && camera) && isIntersecting && !document.hidden && !props.paused
+    );
+}
+
+function stopRenderLoop(): void {
+    if (frameId) {
+        window.cancelAnimationFrame(frameId);
+        frameId = 0;
+    }
+}
+
+function startRenderLoop(): void {
+    if (frameId || !canRender()) {
+        return;
+    }
+    timer.reset();
     frameId = window.requestAnimationFrame(tick);
+}
+
+function syncRenderLoop(): void {
+    if (canRender()) {
+        startRenderLoop();
+    } else {
+        stopRenderLoop();
+    }
+}
+
+function renderStaticFrame(): void {
     if (!renderer || !scene || !camera) {
+        return;
+    }
+    if (vrm) {
+        updateHitProxies();
+        updateExpressions(1 / 60, timer.getElapsed());
+        vrm.update(1 / 60);
+    }
+    renderer.render(scene, camera);
+}
+
+function tick(timestamp?: number): void {
+    frameId = 0;
+    if (!canRender() || !renderer || !scene || !camera) {
         return;
     }
 
@@ -492,6 +539,7 @@ function tick(timestamp?: number): void {
     }
 
     renderer.render(scene, camera);
+    frameId = window.requestAnimationFrame(tick);
 }
 
 function configureMaterial(material: Material): void {
@@ -618,13 +666,35 @@ onMounted(() => {
         fail(`读不到 ${MODEL_URL}：${describeError(error)}`),
     );
 
+    if (typeof IntersectionObserver === "undefined") {
+        isIntersecting = true;
+    } else {
+        visibilityObserver = new IntersectionObserver(
+            (entries) => {
+                isIntersecting = entries.some((entry) => entry.isIntersecting);
+                syncRenderLoop();
+            },
+            { threshold: 0.01 },
+        );
+        visibilityObserver.observe(container);
+    }
+
+    document.addEventListener("visibilitychange", syncRenderLoop);
     timer.connect(document);
     timer.reset();
-    frameId = window.requestAnimationFrame(tick);
+    syncRenderLoop();
 });
 
+watch(
+    () => props.paused,
+    () => syncRenderLoop(),
+);
+
 onBeforeUnmount(() => {
-    window.cancelAnimationFrame(frameId);
+    stopRenderLoop();
+    visibilityObserver?.disconnect();
+    visibilityObserver = null;
+    document.removeEventListener("visibilitychange", syncRenderLoop);
     if (clickTimer !== null) {
         window.clearTimeout(clickTimer);
         clickTimer = null;

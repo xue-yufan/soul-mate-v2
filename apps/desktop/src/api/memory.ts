@@ -2,8 +2,14 @@ import { http } from "./http";
 import type {
   AuditListResponse,
   MemoryFact,
+  MemoryGraphResponse,
+  MemoryConflictList,
+  MemoryConflictResolution,
   MemoryFactListResponse,
   MemoryFactUpdatePayload,
+  MemoryRecallMetrics,
+  MemoryRecallTrace,
+  PreferenceProfileListResponse,
 } from "@/types/knowledge";
 
 export interface ListMemoryOptions {
@@ -42,6 +48,45 @@ export const memoryApi = {
 
   get(id: string): Promise<MemoryFact> {
     return http.get<MemoryFact>(`/memory/facts/${id}`);
+  },
+
+  graph(options: { includeDeleted?: boolean; limit?: number } = {}): Promise<MemoryGraphResponse> {
+    const params = new URLSearchParams();
+    if (options.includeDeleted) params.set("include_deleted", "true");
+    if (options.limit !== undefined) params.set("limit", String(options.limit));
+    const qs = params.toString();
+    return http.get<MemoryGraphResponse>(`/memory/graph${qs ? `?${qs}` : ""}`);
+  },
+
+  recall(query: string): Promise<MemoryRecallTrace> {
+    return http.post<MemoryRecallTrace>("/memory/recall", { query });
+  },
+
+  recallMetrics(): Promise<MemoryRecallMetrics> {
+    return http.get<MemoryRecallMetrics>("/memory/recall/metrics");
+  },
+
+  conflicts(limit = 50): Promise<MemoryConflictList> {
+    return http.get<MemoryConflictList>(
+      `/memory/conflicts?limit=${encodeURIComponent(String(limit))}`,
+    );
+  },
+
+  resolveConflict(keepId: string, conflictIds: string[] = []): Promise<MemoryConflictResolution> {
+    return http.post<MemoryConflictResolution>("/memory/conflicts/resolve", {
+      keep_id: keepId,
+      conflict_ids: conflictIds,
+    });
+  },
+
+  preferences(limit = 30): Promise<PreferenceProfileListResponse> {
+    return http.get<PreferenceProfileListResponse>(
+      `/memory/preferences?limit=${encodeURIComponent(String(limit))}`,
+    );
+  },
+
+  recalculatePreferences(limit = 30): Promise<PreferenceProfileListResponse> {
+    return http.post<PreferenceProfileListResponse>("/memory/preferences/recalculate", { limit });
   },
 
   update(id: string, payload: MemoryFactUpdatePayload): Promise<MemoryFact> {

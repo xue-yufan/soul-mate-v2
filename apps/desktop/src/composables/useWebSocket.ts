@@ -4,7 +4,7 @@ import {
   PROTOCOL_VERSION,
   SERVER_EVENT_TYPES,
   isServerEvent,
-  type ClientMessage,
+  type ClientMessagePayload,
   type ServerEvent,
 } from "@/types/protocol";
 
@@ -17,7 +17,7 @@ export interface UseWebSocketResult {
   clientId: string;
   connect: (url: string, authToken?: string) => void;
   disconnect: () => void;
-  send: (payload: Omit<ClientMessage, "v">) => boolean;
+  send: (payload: ClientMessagePayload) => boolean;
   on: (type: ServerEvent["type"] | "*", handler: EventHandler) => () => void;
 }
 
@@ -224,7 +224,7 @@ export function useWebSocket(): UseWebSocketResult {
     status.value = "disconnected";
   }
 
-  function send(payload: Omit<ClientMessage, "v">): boolean {
+  function send(payload: ClientMessagePayload): boolean {
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       console.warn("[WebSocket] 当前未连接，已丢弃消息：", payload.type);
       return false;

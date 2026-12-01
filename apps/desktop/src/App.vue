@@ -7,7 +7,7 @@
         -->
         <div class="backdrop" aria-hidden="true"></div>
 
-        <header class="topbar">
+        <header class="topbar app-reveal app-reveal-topbar">
             <span class="brand">
                 <img class="brand-avatar" :src="characterSrc" alt="" draggable="false" />
                 <span class="title">Soul Mate</span>
@@ -30,7 +30,10 @@
                 </button>
                 <button
                     class="icon-btn"
-                    :class="{ active: voice.recording.value }"
+                    :class="{
+                        active: voice.recording.value,
+                        recording: voice.recording.value,
+                    }"
                     :disabled="
                         !voice.supported.value ||
                         ws.status.value !== 'connected' ||
@@ -52,6 +55,15 @@
                     @click="tts.toggle"
                 >
                     <AppIcon :name="tts.enabled.value ? 'sound' : 'mute'" />
+                </button>
+                <button
+                    class="icon-btn"
+                    :disabled="!knowledgeFeatures.memory"
+                    :title="knowledgeFeatures.memory ? '查看意识海' : '记忆模块未开启'"
+                    aria-label="查看意识海"
+                    @click="consciousnessOpen = true"
+                >
+                    <AppIcon name="constellation" />
                 </button>
                 <button
                     class="icon-btn"
@@ -79,15 +91,16 @@
         </header>
 
         <main class="main">
-            <section class="character">
+            <section class="character app-reveal app-reveal-character">
                 <CharacterPanel
                     :speaking="tts.isPlaying.value"
                     :emotion="chat.currentEmotion.value"
                     :mouth="tts.mouth"
+                    :suspended="consciousnessOpen"
                 />
             </section>
 
-            <section class="chat">
+            <section class="chat app-reveal app-reveal-chat">
                 <ChatPanel :chat="chat" :connection-status="ws.status.value" />
             </section>
         </main>
@@ -108,6 +121,7 @@
         />
 
         <KnowledgePanel v-model:open="knowledgeOpen" :features="knowledgeFeatures" />
+        <ConsciousnessSea v-model:open="consciousnessOpen" :enabled="knowledgeFeatures.memory" />
     </div>
 </template>
 
@@ -120,6 +134,7 @@ import CharacterPanel from "@/components/CharacterPanel.vue";
 import SettingsPanel from "@/components/SettingsPanel.vue";
 import AppIcon from "@/components/icons/AppIcon.vue";
 import KnowledgePanel from "@/components/knowledge/KnowledgePanel.vue";
+import ConsciousnessSea from "@/components/knowledge/ConsciousnessSea3DShell.vue";
 import { setAuthToken, setBaseUrl } from "@/api/http";
 import { useChat } from "@/composables/useChat";
 import { useConfig } from "@/composables/useConfig";
@@ -172,7 +187,15 @@ const ws = useWebSocket();
 const tts = useTts(localSettings.settings);
 const chat = useChat(ws, tts);
 const camera = useVisionCamera(ws);
-const voice = useVoiceInput(ws, (text) => chat.sendText(text));
+const voice = useVoiceInput(ws, (text) => chat.sendText(text), {
+    onStart: () => {
+        tts.stop();
+        ws.send({
+            type: "stop_speech",
+            data: {},
+        });
+    },
+});
 
 const voiceAvailable = computed(() => configState.config.value?.voice.available ?? false);
 
@@ -244,6 +267,7 @@ const ttsText = computed(() => {
 
 const settingsOpen = ref(false);
 const knowledgeOpen = ref(false);
+const consciousnessOpen = ref(false);
 
 // ---------- 知识管理功能开关 ----------
 

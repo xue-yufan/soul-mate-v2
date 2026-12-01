@@ -72,9 +72,11 @@ describe("voice input audio encoding", () => {
     });
 
     const scope = effectScope();
-    const voice = scope.run(() => useVoiceInput(ws.result, onText))!;
+    const onStart = vi.fn();
+    const voice = scope.run(() => useVoiceInput(ws.result, onText, { onStart }))!;
     await voice.toggle();
     expect(voice.recording.value).toBe(true);
+    expect(onStart).toHaveBeenCalledOnce();
     vi.advanceTimersByTime(500);
     workletPort.onmessage?.({
       data: new Float32Array(480).fill(0.1),

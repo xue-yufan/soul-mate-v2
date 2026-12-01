@@ -61,6 +61,24 @@ class PausableFakeModel {
   }
 }
 
+class TtsLifecycleModel {
+  async *stream(
+    messages: readonly ChatMessage[],
+  ): AsyncIterable<ModelStreamChunk> {
+    const system =
+      messages.find((message) => message.role === "system")?.content ?? "";
+    if (system.includes("只把用户")) {
+      yield { delta: "chat" };
+      return;
+    }
+    yield {
+      delta: "<emotion>neutral</emotion>\n我在这里。",
+      tokensIn: 8,
+      tokensOut: 5,
+    };
+  }
+}
+
 describe("WebSocket text_input", () => {
   it("streams a response and persists the turn", async () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "soul-mate-v2-"));
@@ -270,6 +288,103 @@ describe("WebSocket text_input", () => {
         .join(""),
     ).toContain("后半");
     expect(replayed.some((event) => event.type === "text_delta" && (event.data as { text: string }).text === "前半")).toBe(false);
+  }, 10_000);
+
+  it("finishes text before TTS and stops background synthesis on request", async () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "soul-mate-tts-lifecycle-"));
+    const settings = loadSettings();
+    settings.paths = {
+      ...settings.paths,
+      data_dir: temp,
+      sqlite_path: path.join(temp, "soul_mate.db"),
+      log_dir: path.join(temp, "logs"),
+      log_file: path.join(temp, "logs", "backend.log"),
+      chroma_dir: path.join(temp, "chroma"),
+      documents_dir: path.join(temp, "documents"),
+    };
+    settings.logging.level = "silent";
+    settings.agent.kernel = "typescript";
+    settings.features.memory = false;
+    settings.features.rag = false;
+    settings.features.tts = true;
+    settings.tts.sentence_min_len = 1;
+    settings.tts.sentence_max_len = 100;
+    const runtime = new Runtime(settings);
+    runtime.model = new TtsLifecycleModel() as never;
+
+    const observed: { signal: AbortSignal | null } = { signal: null };
+    runtime.tts = {
+      available: true,
+      synthesize: async (
+        _text: string,
+        _emotion: string | null,
+        signal: AbortSignal,
+      ) =>
+        new Promise((_resolve, reject) => {
+          observed.signal = signal;
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+      close: async () => undefined,
+    } as never;
+
+    const app = await buildApp(runtime);
+    const base = await app.listen({ host: "127.0.0.1", port: 0 });
+    cleanups.push(async () => {
+      await app.close();
+      await runtime.close();
+      fs.rmSync(temp, { recursive: true, force: true });
+    });
+
+    const events: string[] = [];
+    let resolveRun!: () => void;
+    let resolveTts!: () => void;
+    const runFinished = new Promise<void>((resolve) => {
+      resolveRun = resolve;
+    });
+    const ttsFinished = new Promise<void>((resolve) => {
+      resolveTts = resolve;
+    });
+    const socket = new WebSocket(base.replace("http", "ws") + "/ws");
+    socket.on("message", (raw) => {
+      const event = JSON.parse(raw.toString()) as { type: string };
+      events.push(event.type);
+      if (event.type === "run_finished") resolveRun();
+      if (event.type === "tts_finished") resolveTts();
+    });
+    await new Promise<void>((resolve, reject) => {
+      socket.once("open", () => {
+        socket.send(
+          JSON.stringify({
+            v: 1,
+            type: "text_input",
+            request_id: "tts-lifecycle-run",
+            data: { text: "你好" },
+          }),
+        );
+        resolve();
+      });
+      socket.once("error", reject);
+    });
+
+    await runFinished;
+    expect(events).toContain("run_finished");
+    expect(events).not.toContain("tts_finished");
+
+    socket.send(
+      JSON.stringify({
+        v: 1,
+        type: "stop_speech",
+        data: {},
+      }),
+    );
+    await ttsFinished;
+    expect(observed.signal?.aborted).toBe(true);
+    expect(events.indexOf("run_finished")).toBeLessThan(
+      events.indexOf("tts_finished"),
+    );
+    socket.close();
   }, 10_000);
 
   it("transcribes a 16 kHz WAV through the configured local engine", async () => {

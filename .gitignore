@@ -17,6 +17,7 @@ packages/embedding-napi/dist/
 packages/vision-opencv/dist/
 target/
 /build/
+apps/backend/eval-results/
 *.errors.txt
 __pycache__/
 *.pyc

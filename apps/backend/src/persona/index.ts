@@ -18,6 +18,7 @@ interface PersonaDocument {
     on_affirmation?: string;
   };
   rules?: string[];
+  sample_dialogues?: Record<string, string>;
   tool_confirm?: {
     prompts?: Record<string, string[]>;
     declined?: string[];
@@ -71,6 +72,18 @@ export class Persona {
       parts.push(`【被肯定时】\n${p.relationship.on_affirmation.trim()}`);
     }
     if (p.rules?.length) parts.push(`【行为准则】\n${bullets(p.rules)}`);
+    const sampleDialogues = Object.entries(p.sample_dialogues ?? {})
+      .map(([scene, text]) => [scene, text.trim()] as const)
+      .filter(([, text]) => text.length > 0);
+    if (sampleDialogues.length > 0) {
+      parts.push(
+        [
+          "【对白示例】",
+          "下面只用于感受语气、节奏和情绪表达，不要逐字套用：",
+          ...sampleDialogues.map(([scene, text]) => `【${scene}】\n${text}`),
+        ].join("\n\n"),
+      );
+    }
     return parts.join("\n\n");
   }
 
@@ -82,13 +95,13 @@ export class Persona {
     const config = this.document.tool_confirm?.prompts ?? {};
     const candidates = (confirmKey ? config[confirmKey] : undefined) ??
       config[toolName] ??
-      config.default ?? ["接下来我想动用「{tool}」，阁下可准许？"];
+      config.default ?? ["我想用一下「{tool}」，可以吗？"];
     const detail = String(
       args.path ?? args.city ?? args.question ?? toolName,
     ).slice(0, 80);
     const template =
       candidates[Math.floor(Math.random() * Math.max(1, candidates.length))] ??
-      "接下来我想动用「{tool}」，阁下可准许？";
+      "我想用一下「{tool}」，可以吗？";
     return template
       .replaceAll("{tool}", toolName)
       .replaceAll("{detail}", detail);
@@ -97,11 +110,11 @@ export class Persona {
   confirmClarification(): string {
     const candidates = this.document.tool_confirm?.clarify ?? [];
     if (candidates.length === 0) {
-      return "阁下只需答复“可以”或“不必了”。";
+      return "你是想让我继续，还是先停在这里？";
     }
     return (
       candidates[Math.floor(Math.random() * candidates.length)] ??
-      "阁下只需答复“可以”或“不必了”。"
+      "你是想让我继续，还是先停在这里？"
     );
   }
 }

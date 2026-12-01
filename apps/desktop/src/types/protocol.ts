@@ -92,6 +92,12 @@ export interface AudioInputPayload {
   };
 }
 
+export interface StopSpeechPayload {
+  v: ProtocolVersion;
+  type: "stop_speech";
+  data: Record<string, never>;
+}
+
 export type ClientMessage =
   | AuthPayload
   | PingPayload
@@ -100,7 +106,14 @@ export type ClientMessage =
   | ClientHelloPayload
   | ResumeRunPayload
   | AudioInputPayload
+  | StopSpeechPayload
   | CameraCaptureResultPayload;
+
+export type ClientMessagePayload = ClientMessage extends infer Message
+  ? Message extends ClientMessage
+    ? Omit<Message, "v">
+    : never
+  : never;
 
 // ---------- 服务端 → 客户端 ----------
 

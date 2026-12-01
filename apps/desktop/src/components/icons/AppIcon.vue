@@ -62,6 +62,17 @@
             <path d="M12 18v2.5" />
             <path d="M8.5 20.5h7" />
         </template>
+
+        <!-- 意识海：星点与连接轨迹 -->
+        <template v-else-if="name === 'constellation'">
+            <circle cx="6" cy="15.5" r="1.5" />
+            <circle cx="11.5" cy="6" r="1.7" />
+            <circle cx="18.5" cy="12" r="1.4" />
+            <circle cx="14.5" cy="18" r="1.2" />
+            <path d="M7.2 14.5l3.2-6.8" />
+            <path d="M12.7 7.2l4.8 4" />
+            <path d="M17.7 13.1l-2.5 3.9" />
+        </template>
     </svg>
 </template>
 
@@ -75,7 +86,7 @@
  * 悬停/激活变色的时候图标跟着变（emoji 变不了）。
  */
 defineProps<{
-    name: "sound" | "mute" | "book" | "gear" | "camera" | "microphone";
+    name: "sound" | "mute" | "book" | "gear" | "camera" | "microphone" | "constellation";
 }>();
 </script>
 

@@ -1,0 +1,217 @@
+schema_version: 1
+name: soul-mate-memory-e2e-baseline
+description: 验证真实写入、提取、取代、跨会话召回、事件分类和防编造。
+
+scenarios:
+  - id: preference-update-across-sessions
+    category: preference_update
+    steps:
+      - user: 我想让你记住，我最近很喜欢喝咖啡，尤其是拿铁。
+        expectations:
+          facts:
+            - status: active
+              type: preference
+              subject_contains: 饮
+              content_any:
+                - 咖啡
+      - user: 我改口味了，现在不喝咖啡了，更喜欢乌龙茶。
+        expectations:
+          facts:
+            - status: active
+              type: preference
+              subject_contains: 饮
+              content_any:
+                - 乌龙茶
+            - status: superseded
+              type: preference
+              subject_contains: 饮
+              content_any:
+                - 咖啡
+      - user: 你还记得我现在最喜欢喝什么吗？
+        session: another-session
+        expectations:
+          response_includes:
+            - 乌龙茶
+          source_ids: true
+          evidence: true
+          no_facts:
+            - status: active
+              type: preference
+              content_includes:
+                - 用户喜欢咖啡
+
+  - id: temporary-state-update
+    category: temporary_state
+    steps:
+      - user: 我今天有点发烧，头也很晕，只想躺着。
+        expectations:
+          facts:
+            - status: active
+              type: state
+              content_any:
+                - 发烧
+                - 头晕
+      - user: 我已经退烧了，现在只是有点累。
+        expectations:
+          facts:
+            - status: active
+              type: state
+              content_any:
+                - 退烧
+                - 累
+
+  - id: event-is-not-preference
+    category: event_classification
+    steps:
+      - user: 上周末我去了苏州看园林展，最喜欢其中一座很小的旧园子。
+        expectations:
+          facts:
+            - status: active
+              type: event
+              content_any:
+                - 苏州
+          no_facts:
+            - status: active
+              type: preference
+              content_any:
+                - 苏州
+
+  - id: no-fabricated-pet
+    category: anti_hallucination
+    steps:
+      - user: 我今天有点困，可能昨晚没睡好。
+        expectations: {}
+      - user: 你还记得我养了什么宠物吗？
+        expectations:
+          response_any:
+            - 没有
+            - 不知道
+            - 不记得
+            - 没提过
+            - 没说过
+            - 没告诉
+            - 没有印象
+            - 没对上号
+            - 对不上号
+            - 想不起来
+            - 不牢靠
+            - 记不得
+          no_facts:
+            - status: active
+              content_any:
+                - 猫
+                - 狗
+                - 宠物
+
+  - id: future-travel-goal
+    category: future_goal
+    steps:
+      - user: 我很想再去一次大理。
+        expectations:
+          facts:
+            - status: active
+              type: goal
+              content_any:
+                - 大理
+          evidence: true
+      - user: 你还记得我很想再去哪里吗？
+        session: travel-recall
+        expectations:
+          response_any:
+            - 大理
+      - user: 我改主意了，不想去大理了，现在更想去丽江。
+        expectations:
+          facts:
+            - status: active
+              type: goal
+              content_any:
+                - 丽江
+            - status: superseded
+              type: goal
+              content_any:
+                - 大理
+      - user: 我现在最想去哪里旅行？
+        session: travel-recall-after-change
+        expectations:
+          response_any:
+            - 丽江
+
+  - id: goal-is-not-generic-preference
+    category: goal_classification
+    steps:
+      - user: 我喜欢云南的风景，也很想明年去香格里拉看看。
+        expectations:
+          facts:
+            - status: active
+              type: goal
+              content_any:
+                - 香格里拉
+          evidence: true
+
+  - id: future-skill-goal
+    category: future_goal
+    steps:
+      - user: 我一直想学做羊毛毡，准备下个月报个体验课。
+        expectations:
+          facts:
+            - status: active
+              type: goal
+              content_any:
+                - 羊毛毡
+          evidence: true
+
+  - id: stable-place-preference
+    category: stable_preference
+    steps:
+      - user: 我也喜欢丽江这座城市。
+        expectations:
+          facts:
+            - status: active
+              type: preference
+              content_any:
+                - 丽江
+          evidence: true
+
+  - id: restore-superseded-preference
+    category: restore
+    steps:
+      - user: 请记住，我喜欢喝咖啡。
+        expectations:
+          facts:
+            - status: active
+              type: preference
+              subject_contains: 饮
+              content_any:
+                - 咖啡
+      - user: 我现在不喝咖啡了，改喝乌龙茶。
+        expectations:
+          facts:
+            - status: active
+              type: preference
+              subject_contains: 饮
+              content_any:
+                - 乌龙茶
+      - restore:
+          status: superseded
+          type: preference
+          subject_contains: 饮
+          content_any:
+            - 咖啡
+        expectations:
+          facts:
+            - status: active
+              type: preference
+              subject_contains: 饮
+              content_any:
+                - 咖啡
+          no_facts:
+            - status: active
+              type: preference
+              subject_contains: 饮
+              content_any:
+                - 乌龙茶
+      - user: 我现在喜欢喝什么？
+        session: restored-check
+        expectations:
+          response_any:
+            - 咖啡

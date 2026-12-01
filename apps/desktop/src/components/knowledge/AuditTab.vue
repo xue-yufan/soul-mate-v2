@@ -28,46 +28,53 @@
             <div class="list">
                 <div v-if="items.length === 0 && !loading" class="empty">暂无审计记录</div>
 
-                <div v-for="entry in filtered" :key="entry.id" class="entry">
-                    <button
-                        class="entry-header"
-                        type="button"
-                        :aria-expanded="expandedId === entry.id"
-                        :aria-controls="`audit-body-${entry.id}`"
-                        @click="toggle(entry.id)"
-                    >
-                        <span class="action-tag" :class="`action-${entry.action}`">
-                            {{ actionLabel(entry.action) }}
-                        </span>
-                        <span class="target">{{ shortId(entry.target_id) }}</span>
-                        <span class="time">{{ formatTime(entry.created_at) }}</span>
-                        <span class="toggle">
-                            {{ expandedId === entry.id ? "▲" : "▼" }}
-                        </span>
-                    </button>
-
+                <TransitionGroup name="knowledge-item" tag="div" class="item-stack">
                     <div
-                        v-if="expandedId === entry.id"
-                        :id="`audit-body-${entry.id}`"
-                        class="entry-body"
+                        v-for="(entry, index) in filtered"
+                        :key="entry.id"
+                        v-reveal="{ delay: Math.min(index, 8) * 35 }"
+                        class="entry"
                     >
-                        <div v-if="entry.before" class="snapshot">
-                            <div class="snapshot-title">变更前</div>
-                            <pre class="snapshot-json">{{ pretty(entry.before) }}</pre>
-                        </div>
+                        <button
+                            class="entry-header"
+                            type="button"
+                            :aria-expanded="expandedId === entry.id"
+                            :aria-controls="`audit-body-${entry.id}`"
+                            @click="toggle(entry.id)"
+                        >
+                            <span class="action-tag" :class="`action-${entry.action}`">
+                                {{ actionLabel(entry.action) }}
+                            </span>
+                            <span class="target">{{ shortId(entry.target_id) }}</span>
+                            <span class="time">{{ formatTime(entry.created_at) }}</span>
+                            <span class="toggle">
+                                {{ expandedId === entry.id ? "▲" : "▼" }}
+                            </span>
+                        </button>
 
-                        <div v-if="entry.after" class="snapshot">
-                            <div class="snapshot-title">变更后</div>
-                            <pre class="snapshot-json">{{ pretty(entry.after) }}</pre>
-                        </div>
+                        <div
+                            v-if="expandedId === entry.id"
+                            :id="`audit-body-${entry.id}`"
+                            class="entry-body"
+                        >
+                            <div v-if="entry.before" class="snapshot">
+                                <div class="snapshot-title">变更前</div>
+                                <pre class="snapshot-json">{{ pretty(entry.before) }}</pre>
+                            </div>
 
-                        <div v-if="!entry.before && !entry.after" class="snapshot-empty">
-                            （无快照）
-                        </div>
+                            <div v-if="entry.after" class="snapshot">
+                                <div class="snapshot-title">变更后</div>
+                                <pre class="snapshot-json">{{ pretty(entry.after) }}</pre>
+                            </div>
 
-                        <div class="target-full">目标：{{ entry.target_id }}</div>
+                            <div v-if="!entry.before && !entry.after" class="snapshot-empty">
+                                （无快照）
+                            </div>
+
+                            <div class="target-full">目标：{{ entry.target_id }}</div>
+                        </div>
                     </div>
-                </div>
+                </TransitionGroup>
             </div>
         </template>
     </div>
@@ -77,6 +84,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 
 import BaseButton from "@/components/base/BaseButton.vue";
+import vReveal from "@/directives/reveal";
 import { isApiError } from "@/api/http";
 import { memoryApi } from "@/api/memory";
 import type { AuditEntry } from "@/types/knowledge";
@@ -218,6 +226,37 @@ watch(
     flex: 1;
     overflow-y: auto;
     padding: 12px 20px;
+}
+
+.item-stack {
+    display: flex;
+    flex-direction: column;
+}
+
+.knowledge-item-enter-active {
+    transition:
+        opacity 180ms ease,
+        transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.knowledge-item-enter-from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.99);
+}
+
+.knowledge-item-leave-active {
+    transition:
+        opacity 140ms ease,
+        transform 160ms ease;
+}
+
+.knowledge-item-leave-to {
+    opacity: 0;
+    transform: scale(0.985);
+}
+
+.knowledge-item-move {
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .empty {

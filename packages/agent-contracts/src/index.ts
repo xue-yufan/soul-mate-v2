@@ -35,6 +35,7 @@ export interface ModelStreamChunk {
 export interface ModelStreamOptions {
   tools?: ToolDefinition[];
   signal?: AbortSignal;
+  temperature?: number;
 }
 
 export interface ModelPort {

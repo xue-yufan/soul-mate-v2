@@ -772,6 +772,33 @@ function close() {
     padding: 16px 20px 20px;
 }
 
+.modal-body > * {
+    animation: settings-card-in 440ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.modal-body > :nth-child(2) {
+    animation-delay: 35ms;
+}
+
+.modal-body > :nth-child(3) {
+    animation-delay: 70ms;
+}
+
+.modal-body > :nth-child(n + 4) {
+    animation-delay: 95ms;
+}
+
+@keyframes settings-card-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
 .group-desc {
     margin-bottom: 14px;
     color: #8888aa;

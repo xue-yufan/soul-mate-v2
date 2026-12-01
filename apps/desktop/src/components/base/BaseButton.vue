@@ -1,11 +1,12 @@
 <template>
     <button
-        class="base-button"
+        class="base-button pointer-glow"
         :class="[`variant-${variant}`, `size-${size}`, { loading }]"
         :type="type"
         :disabled="disabled || loading"
         :aria-label="ariaLabel || undefined"
         :aria-busy="loading || undefined"
+        @pointermove="updatePointerGlow"
     >
         <span v-if="loading" class="base-button-spinner" aria-hidden="true" />
         <slot />
@@ -13,6 +14,8 @@
 </template>
 
 <script setup lang="ts">
+import { updatePointerGlow } from "@/utils/pointerGlow";
+
 withDefaults(
     defineProps<{
         variant?: "primary" | "secondary" | "danger" | "ghost";

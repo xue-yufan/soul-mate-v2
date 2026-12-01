@@ -9,12 +9,18 @@ sidecar，Node.js 宿主继续负责模型 HTTP、SQLite、工具执行和用户
 
 - 角色人格、流式对话、情绪表情和 VRM 3D 角色渲染
 - 聊天历史、成本记录、长期记忆、文档 RAG 和世界书
+- 长期记忆用户原话证据、主题复用、置信度、来源消息和可追溯取代关系
+- 未来旅行、学习与生活计划作为 `goal` 记忆，并支持目标变化后的取代
+- 记忆提取任务持久化，关闭应用后可恢复，并自动回填最近 20 轮历史对话
+- 全屏 3D 意识海：节点星图、主题锚点、时间演化、取代轨迹、搜索筛选和证据详情
+- 静默偏好画像：从活跃记忆计算主题兴趣分、置信度和来源依据
 - 滚动对话摘要：保留最近轮次，后台合并较早历史与已有摘要
 - 本地工具调用、按钮确认和“可以 / 不必了”自然语言确认
 - Windows stdio MCP 工具网关（Rust JSON-RPC/子进程生命周期）
 - 摄像头单帧观察和本地视觉模型
 - Rust + OpenVINO 本地中文 TTS，并保留 GPT-SoVITS HTTP 兼容
 - 本地语音输入：优先 sherpa-onnx，回退 whisper.cpp
+- 开始录音立即停止本地播放并中止后端 TTS 合成
 - Rust Agent sidecar：多运行复用、`host_call/host_result`、取消和进程回收
 - Rust N-API 进程内嵌入内核，保留 sidecar 自动回退（Candle + safetensors）
 - N-API 有界并发、推理取消、panic 隔离和嵌入性能/健康指标
@@ -90,6 +96,22 @@ npm run test:rust
 npm run build
 npm run build:release
 ```
+
+对话行为和回复长度使用固定评测集回归：
+
+```powershell
+npm run eval:conversations -- --dry-run
+npm run eval:conversations -- --output apps/backend/eval-results/latest.json
+npm run eval:conversations -- --kernel configured --repeat 3
+npm run eval:conversations -- --repeat 3 --baseline apps/backend/eval-results/previous.json
+npm run eval:conversations -- --judge
+npm run eval:memory -- --kernel configured --repeat 3
+```
+
+评测场景位于 `apps/backend/evals/conversations.yaml`，评分规则和扩展方式见
+`apps/backend/evals/README.md`。默认评测使用配置中的正式 Agent 内核；重复运行
+会按场景汇总多数结果，并可对比历史基线报告。长期记忆另有端到端写入、取代和
+召回评测，场景位于 `apps/backend/evals/memory.yaml`。
 
 Rust 全目标静态检查：
 

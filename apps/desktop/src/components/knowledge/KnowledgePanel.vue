@@ -24,6 +24,7 @@
             :aria-labelledby="`knowledge-tab-${activeTab}`"
         >
             <MemoryTab v-if="activeTab === 'memory'" :enabled="features.memory" />
+            <PreferenceTab v-else-if="activeTab === 'preferences'" :enabled="features.memory" />
             <DocumentsTab v-else-if="activeTab === 'documents'" :enabled="features.rag" />
             <WorldbookTab v-else-if="activeTab === 'worldbook'" :enabled="features.rag" />
             <AuditTab v-else-if="activeTab === 'audit'" :enabled="features.memory" />
@@ -39,9 +40,10 @@ import BaseTabs, { type BaseTabItem } from "@/components/base/BaseTabs.vue";
 import AuditTab from "./AuditTab.vue";
 import DocumentsTab from "./DocumentsTab.vue";
 import MemoryTab from "./MemoryTab.vue";
+import PreferenceTab from "./PreferenceTab.vue";
 import WorldbookTab from "./WorldbookTab.vue";
 
-type TabKey = "memory" | "documents" | "worldbook" | "audit";
+type TabKey = "memory" | "preferences" | "documents" | "worldbook" | "audit";
 
 const props = defineProps<{
     open: boolean;
@@ -57,6 +59,7 @@ const emit = defineEmits<{
 
 const tabItems: BaseTabItem[] = [
     { id: "memory", label: "记忆" },
+    { id: "preferences", label: "偏好" },
     { id: "documents", label: "文档" },
     { id: "worldbook", label: "设定" },
     { id: "audit", label: "审计" },
@@ -89,5 +92,20 @@ watch(
     overflow: hidden;
     display: flex;
     flex-direction: column;
+}
+
+.modal-body > * {
+    animation: knowledge-panel-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@keyframes knowledge-panel-in {
+    from {
+        opacity: 0;
+        transform: translateY(7px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 </style>

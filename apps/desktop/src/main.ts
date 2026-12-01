@@ -5,3 +5,10 @@ import "./styles.css";
 import "highlight.js/styles/github-dark-dimmed.css";
 
 createApp(App).mount("#app");
+
+function syncDocumentMotionState(): void {
+  document.documentElement.toggleAttribute("data-page-hidden", document.hidden);
+}
+
+syncDocumentMotionState();
+document.addEventListener("visibilitychange", syncDocumentMotionState);

@@ -96,58 +96,61 @@
                     </div>
                 </div>
 
-                <div
-                    v-for="item in items"
-                    :key="item.id"
-                    class="item"
-                    :class="{ 'item-deleted': item.status === 'deleted' }"
-                >
-                    <div class="item-header">
-                        <span class="title">
-                            {{ item.title }}
-                            <span v-if="item.status !== 'active'" class="status-tag">
-                                {{ item.status === "deleted" ? "已删除" : "已归档" }}
+                <TransitionGroup name="knowledge-item" tag="div" class="item-stack">
+                    <div
+                        v-for="(item, index) in items"
+                        :key="item.id"
+                        v-reveal="{ delay: Math.min(index, 8) * 35 }"
+                        class="item"
+                        :class="{ 'item-deleted': item.status === 'deleted' }"
+                    >
+                        <div class="item-header">
+                            <span class="title">
+                                {{ item.title }}
+                                <span v-if="item.status !== 'active'" class="status-tag">
+                                    {{ item.status === "deleted" ? "已删除" : "已归档" }}
+                                </span>
                             </span>
-                        </span>
-                        <span class="importance">
-                            {{ item.importance.toFixed(2) }}
-                        </span>
+                            <span class="importance">
+                                {{ item.importance.toFixed(2) }}
+                            </span>
+                        </div>
+
+                        <div v-if="item.keywords.length" class="keywords">
+                            <span v-for="kw in item.keywords" :key="kw" class="keyword">
+                                {{ kw }}
+                            </span>
+                        </div>
+
+                        <div class="content">{{ item.content }}</div>
+
+                        <div class="item-actions">
+                            <button
+                                v-if="item.status !== 'deleted'"
+                                class="link-btn"
+                                @click="startEdit(item)"
+                            >
+                                编辑
+                            </button>
+
+                            <button
+                                v-if="item.status !== 'deleted'"
+                                class="link-btn danger"
+                                @click="removeItem(item)"
+                            >
+                                删除
+                            </button>
+
+                            <button
+                                v-if="item.status !== 'active'"
+                                class="link-btn"
+                                @click="restoreItem(item)"
+                            >
+                                恢复
+                            </button>
+                        </div>
                     </div>
-
-                    <div v-if="item.keywords.length" class="keywords">
-                        <span v-for="kw in item.keywords" :key="kw" class="keyword">
-                            {{ kw }}
-                        </span>
-                    </div>
-
-                    <div class="content">{{ item.content }}</div>
-
-                    <div class="item-actions">
-                        <button
-                            v-if="item.status !== 'deleted'"
-                            class="link-btn"
-                            @click="startEdit(item)"
-                        >
-                            编辑
-                        </button>
-
-                        <button
-                            v-if="item.status !== 'deleted'"
-                            class="link-btn danger"
-                            @click="removeItem(item)"
-                        >
-                            删除
-                        </button>
-
-                        <button
-                            v-if="item.status !== 'active'"
-                            class="link-btn"
-                            @click="restoreItem(item)"
-                        >
-                            恢复
-                        </button>
-                    </div>
-                </div>
+                </TransitionGroup>
             </div>
         </template>
     </div>
@@ -160,6 +163,7 @@ import { isApiError } from "@/api/http";
 import { worldbookApi } from "@/api/worldbook";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
+import vReveal from "@/directives/reveal";
 import type { WorldbookEntry } from "@/types/knowledge";
 
 const props = defineProps<{
@@ -377,6 +381,37 @@ watch(
     flex: 1;
     overflow-y: auto;
     padding: 12px 20px;
+}
+
+.item-stack {
+    display: flex;
+    flex-direction: column;
+}
+
+.knowledge-item-enter-active {
+    transition:
+        opacity 180ms ease,
+        transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.knowledge-item-enter-from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.99);
+}
+
+.knowledge-item-leave-active {
+    transition:
+        opacity 140ms ease,
+        transform 160ms ease;
+}
+
+.knowledge-item-leave-to {
+    opacity: 0;
+    transform: scale(0.985);
+}
+
+.knowledge-item-move {
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .empty {

@@ -25,6 +25,7 @@ import { TtsAdapter } from "./tts/index.js";
 import { EmbeddingService } from "./memory/embedding-service.js";
 import { McpManager } from "./mcp/manager.js";
 import { LocalAsr } from "./voice/asr.js";
+import { PreferenceProfileService } from "./memory/preferences.js";
 
 export class Runtime {
   settings: Settings;
@@ -43,6 +44,7 @@ export class Runtime {
   kernel: AgentKernel;
   summary: RollingSummaryService;
   memory: MemoryService;
+  preferences: PreferenceProfileService;
   recall: RecallService;
   documents: DocumentService;
   worldbook: WorldbookService;
@@ -79,6 +81,11 @@ export class Runtime {
     });
     this.mcp = new McpManager(this.settings);
     this.memory = new MemoryService(this.settings, this.database);
+    this.preferences = new PreferenceProfileService(
+      this.settings,
+      this.database,
+      this.memory,
+    );
     this.recall = new RecallService(
       this.settings,
       this.database,
@@ -91,6 +98,7 @@ export class Runtime {
       this.model,
       this.memory,
     );
+    this.extractor.start();
     this.tts = new TtsAdapter(this.settings);
     this.opencv = new OpenCvPreprocessor(this.settings);
     this.asr = new LocalAsr(this.settings);
@@ -124,6 +132,7 @@ export class Runtime {
           this.database,
         );
         const oldSummary = this.summary;
+        const oldExtractor = this.extractor;
       const nextEmbedding = new EmbeddingService(nextSettings, {
         database: this.database,
       });
@@ -138,6 +147,11 @@ export class Runtime {
         this.summary = nextSummary;
         this.embedding = nextEmbedding;
         this.memory = new MemoryService(nextSettings, this.database);
+        this.preferences = new PreferenceProfileService(
+          nextSettings,
+          this.database,
+          this.memory,
+        );
         this.recall = new RecallService(
           nextSettings,
           this.database,
@@ -156,6 +170,8 @@ export class Runtime {
         await oldKernel.close().catch((error: unknown) => {
           console.warn("[运行时] 旧 Agent 内核关闭失败：", error);
         });
+        await oldExtractor.close();
+        this.extractor.start();
         await oldSummary.close();
         await oldEmbedding.close();
         await oldMcp.close();
@@ -170,6 +186,7 @@ export class Runtime {
   async close(): Promise<void> {
     this.pending.clear();
     this.runs.close();
+    await this.extractor.close();
     await this.summary.close();
     await this.embedding.close();
     await this.mcp.close();

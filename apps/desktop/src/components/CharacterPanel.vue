@@ -1,5 +1,5 @@
 <template>
-    <div class="character-panel">
+    <div class="character-panel" :class="{ 'is-motion-paused': characterPaused }">
         <img
             class="character-image"
             :class="[`emotion-${effectiveEmotion}`, { speaking, 'is-faded': stageReady }]"
@@ -8,20 +8,48 @@
             draggable="false"
         />
 
+        <Transition name="stage-loader">
+            <div
+                v-if="!stageReady && !stageFailed"
+                class="stage-loading"
+                role="status"
+                aria-live="polite"
+            >
+                <span class="stage-loading-ring" aria-hidden="true"></span>
+                <span>正在唤醒角色…</span>
+            </div>
+        </Transition>
+
         <!--
             3D 舞台盖在立绘上。模型加载好之前（33MB，第一次要几秒）立绘还看得见，
             加载好之后立绘淡出；加载失败就一直用立绘，不白屏。
         -->
-        <div class="character-stage-layer">
+        <div class="character-stage-layer" :class="{ 'is-ready': stageReady }">
             <CharacterStage
                 :emotion="effectiveEmotion"
                 :speaking="speaking"
                 :mouth="mouth"
-                @ready="stageReady = true"
+                :paused="stagePaused"
+                @ready="onStageReady"
                 @failed="onStageFailed"
                 @interact="onCharacterInteraction"
             />
         </div>
+
+        <button
+            class="character-motion-toggle"
+            type="button"
+            :aria-label="characterPaused ? '继续角色动画' : '暂停角色动画'"
+            :aria-pressed="characterPaused"
+            :title="characterPaused ? '继续角色动画' : '暂停角色动画'"
+            @click="characterPaused = !characterPaused"
+        >
+            <span
+                class="character-motion-glyph"
+                :class="{ paused: characterPaused }"
+                aria-hidden="true"
+            ></span>
+        </button>
     </div>
 </template>
 
@@ -43,14 +71,23 @@ const props = defineProps<{
     emotion: Emotion;
     /** useTts 的实时口型信号，直接透给 3D 舞台 */
     mouth: MouthSignal;
+    /** 被全屏界面（意识海）遮挡时暂停渲染循环，别在背后空烧 GPU */
+    suspended?: boolean;
 }>();
 
 /** 3D 模型就位前，面板上顶的是这张立绘 */
 const stageReady = ref(false);
+const stageFailed = ref(false);
+const characterPaused = ref(
+    typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+);
 const localEmotion = ref<Emotion | null>(null);
 let reactionTimer: ReturnType<typeof setTimeout> | null = null;
 
 const effectiveEmotion = computed(() => localEmotion.value ?? props.emotion);
+const stagePaused = computed(() => characterPaused.value || props.suspended === true);
 
 function clearReactionTimer() {
     if (reactionTimer !== null) {
@@ -86,7 +123,13 @@ onBeforeUnmount(clearReactionTimer);
 
 function onStageFailed(reason: string): void {
     stageReady.value = false;
+    stageFailed.value = true;
     console.warn("[角色] 3D 渲染回退到立绘：", reason);
+}
+
+function onStageReady(): void {
+    stageFailed.value = false;
+    stageReady.value = true;
 }
 
 /**
@@ -130,6 +173,95 @@ const imageSrc = computed(() => EMOTION_IMAGE[props.emotion]);
 .character-stage-layer {
     position: absolute;
     inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 480ms ease;
+}
+
+.character-stage-layer.is-ready {
+    opacity: 1;
+    pointer-events: auto;
+    transition-delay: 60ms;
+}
+
+.character-motion-toggle {
+    position: absolute;
+    right: 18px;
+    bottom: 18px;
+    z-index: 4;
+    display: grid;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid rgba(196, 181, 253, 0.18);
+    border-radius: 50%;
+    place-items: center;
+    background: rgba(25, 18, 42, 0.42);
+    color: rgba(226, 218, 248, 0.58);
+    cursor: pointer;
+    opacity: 0.38;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition:
+        opacity 160ms ease,
+        color 160ms ease,
+        background 160ms ease,
+        border-color 160ms ease;
+}
+
+.character-panel:hover .character-motion-toggle,
+.character-motion-toggle:focus-visible {
+    opacity: 1;
+}
+
+.character-motion-toggle:hover {
+    color: #f0eaff;
+    border-color: rgba(196, 181, 253, 0.42);
+    background: rgba(58, 45, 88, 0.72);
+}
+
+.character-motion-glyph {
+    position: relative;
+    width: 10px;
+    height: 11px;
+}
+
+.character-motion-glyph::before,
+.character-motion-glyph::after {
+    content: "";
+    position: absolute;
+    top: 1px;
+    bottom: 1px;
+    width: 2px;
+    border-radius: 1px;
+    background: currentColor;
+}
+
+.character-motion-glyph::before {
+    left: 2px;
+}
+
+.character-motion-glyph::after {
+    right: 2px;
+}
+
+.character-motion-glyph.paused {
+    width: 0;
+    height: 0;
+    margin-left: 2px;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 8px solid currentColor;
+}
+
+.character-motion-glyph.paused::before,
+.character-motion-glyph.paused::after {
+    content: none;
+}
+
+.character-panel.is-motion-paused .character-image,
+.character-panel.is-motion-paused .stage-loading-ring {
+    animation-play-state: paused;
 }
 
 .character-image {
@@ -162,6 +294,57 @@ const imageSrc = computed(() => EMOTION_IMAGE[props.emotion]);
 .character-image.is-faded {
     opacity: 0;
     pointer-events: none;
+}
+
+.stage-loading {
+    position: absolute;
+    left: 50%;
+    bottom: 34px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border: 1px solid rgba(196, 181, 253, 0.2);
+    border-radius: 999px;
+    background: rgba(25, 18, 42, 0.56);
+    color: rgba(226, 218, 248, 0.76);
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    pointer-events: none;
+    transform: translateX(-50%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 8px 24px rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.stage-loading-ring {
+    width: 13px;
+    height: 13px;
+    border: 2px solid rgba(196, 181, 253, 0.18);
+    border-top-color: #c4b5fd;
+    border-radius: 50%;
+    animation: stage-loader-ring 0.9s linear infinite;
+}
+
+.stage-loader-enter-active,
+.stage-loader-leave-active {
+    transition:
+        opacity 180ms ease,
+        transform 220ms ease;
+}
+
+.stage-loader-enter-from,
+.stage-loader-leave-to {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.98);
+}
+
+@keyframes stage-loader-ring {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 /* ---------- 情绪：CSS 滤镜 ---------- */
