@@ -203,7 +203,7 @@ function parseArgs(args: string[]): Options {
       index += 1;
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "用法：npm run eval:memory -- " +
+        "用法：pnpm run eval:memory -- " +
           "[--kernel configured|rust|typescript] [--repeat 3] " +
           "[--scenario id] [--output report.json] " +
           "[--suite file.yaml] [--dry-run]",

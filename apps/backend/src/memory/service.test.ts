@@ -9,7 +9,9 @@ import type {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadSettings } from "../config/settings.js";
 import { Database } from "../storage/database.js";
-import { MemoryExtractor, MemoryService } from "./service.js";
+import { ConflictService } from "./conflict-service.js";
+import { MemoryExtractor } from "./extractor.js";
+import { MemoryService } from "./fact-service.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -284,7 +286,8 @@ describe("long-term memory lifecycle", () => {
       });
       expect(memory.get(newer.id)?.status).toBe("active");
 
-      const conflicts = memory.conflicts();
+      const conflictService = new ConflictService(database, memory);
+      const conflicts = conflictService.conflicts();
       expect(conflicts.total).toBeGreaterThanOrEqual(1);
       expect(conflicts.items[0]).toMatchObject({
         kind: "same_subject",
@@ -292,7 +295,7 @@ describe("long-term memory lifecycle", () => {
         recommended_keep_id: pinned.id,
       });
 
-      const resolved = memory.resolveConflict(pinned.id, [newer.id]);
+      const resolved = conflictService.resolveConflict(pinned.id, [newer.id]);
       expect(resolved).toMatchObject({
         resolved_count: 1,
         resolved_ids: [newer.id],
@@ -303,7 +306,7 @@ describe("long-term memory lifecycle", () => {
         superseded_by: pinned.id,
         pinned: false,
       });
-      expect(memory.conflicts().total).toBe(0);
+      expect(conflictService.conflicts().total).toBe(0);
     } finally {
       database.close();
     }

@@ -23,6 +23,7 @@ declare global {
       onBackendStatus: (callback: (snapshot: BackendSnapshot) => void) => () => void;
 
       openTextFile: () => Promise<PickedTextFile | null>;
+      openModelDirectory: () => Promise<string | null>;
     };
   }
 }

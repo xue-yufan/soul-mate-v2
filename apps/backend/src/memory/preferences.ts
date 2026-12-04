@@ -1,7 +1,8 @@
 import type { Settings } from "../config/settings.js";
 import type { Database } from "../storage/database.js";
 import { nowIso } from "../storage/database.js";
-import type { MemoryFact, MemoryService } from "./service.js";
+import type { MemoryService } from "./fact-service.js";
+import type { MemoryFact } from "./types.js";
 
 const HALF_LIFE_DAYS: Record<string, number> = {
   preference: 30,
@@ -119,14 +120,15 @@ export class PreferenceProfileService {
 function scoreFact(fact: MemoryFact, now: number): number {
   const ageDays = Math.max(
     0,
-    (now - Date.parse(fact.last_confirmed_at || fact.updated_at)) /
-      86_400_000,
+    (now - Date.parse(fact.last_confirmed_at || fact.updated_at)) / 86_400_000,
   );
   const halfLife = HALF_LIFE_DAYS[fact.type] ?? 30;
   const recency = 0.5 ** (ageDays / halfLife);
   const typeWeight = TYPE_WEIGHT[fact.type] ?? 0.6;
   const base =
-    0.42 + clamp(fact.confidence, 0, 1) * 0.36 + clamp(fact.importance, 0, 1) * 0.22;
+    0.42 +
+    clamp(fact.confidence, 0, 1) * 0.36 +
+    clamp(fact.importance, 0, 1) * 0.22;
   const evidence = fact.evidence ? 1 : 0.78;
   return clamp(base * typeWeight * recency * evidence, 0, 1);
 }

@@ -19,7 +19,7 @@ const binary = path.join(
 const modelDir = process.argv[2] ?? process.env.SOUL_MATE_EMBED_MODEL_DIR;
 if (!modelDir) {
   console.error(
-    "用法：npm run bench:embedding:sidecar -- <模型目录>，或设置 SOUL_MATE_EMBED_MODEL_DIR",
+    "用法：pnpm run bench:embedding:sidecar -- <模型目录>，或设置 SOUL_MATE_EMBED_MODEL_DIR",
   );
   process.exit(2);
 }

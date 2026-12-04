@@ -19,7 +19,7 @@ const BACKEND_DIR = app.isPackaged
   : path.resolve(app.getAppPath(), "../backend");
 const BACKEND_HOST = "127.0.0.1";
 const BACKEND_PORT = 8000;
-const TSX_CLI = path.resolve(app.getAppPath(), "../../node_modules/tsx/dist/cli.mjs");
+const TSX_CLI = path.join(BACKEND_DIR, "node_modules/tsx/dist/cli.mjs");
 const HEALTH_URL = `http://${BACKEND_HOST}:${BACKEND_PORT}/healthz`;
 const BACKEND_APP_NAME = "soul-mate-backend";
 const POLL_INTERVAL_MS = 400;

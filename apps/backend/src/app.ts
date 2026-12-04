@@ -7,6 +7,7 @@ import { HttpError } from "./api/errors.js";
 import { registerConfigRoutes } from "./api/config-routes.js";
 import { registerDataRoutes } from "./api/data-routes.js";
 import { registerWebSocket } from "./api/ws.js";
+import { registerModelRoutes } from "./api/model-routes.js";
 
 function tokenMatches(expected: string, supplied: string): boolean {
   const expectedBuffer = Buffer.from(expected);
@@ -113,6 +114,7 @@ export async function buildApp(runtime: Runtime): Promise<FastifyInstance> {
 
   registerDataRoutes(app, runtime);
   registerConfigRoutes(app, runtime);
+  registerModelRoutes(app, runtime);
   registerWebSocket(app, runtime);
   app.get("/", async () => ({
     app: runtime.settings.app.name,

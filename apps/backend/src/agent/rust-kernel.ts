@@ -84,7 +84,7 @@ export class RustSidecarKernel implements AgentKernel {
     const command = configured || defaultRustCommand();
     if (!command) {
       throw new Error(
-        "Rust Agent sidecar 不存在：请设置 agent.rust_command 或先运行 npm run build:rust",
+        "Rust Agent sidecar 不存在：请设置 agent.rust_command 或先运行 pnpm run build:rust",
       );
     }
     return command;

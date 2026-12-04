@@ -51,9 +51,9 @@ mcp:
 ## 构建与验证
 
 ```powershell
-npm run build:rust-mcp
-npm run test:rust
-npm run test -w @soul-mate/backend
+pnpm run build:rust-mcp
+pnpm run test:rust
+pnpm --filter @soul-mate/backend run test
 ```
 
 发布二进制：

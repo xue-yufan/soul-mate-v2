@@ -13,22 +13,22 @@
 
 ```powershell
 # 只检查场景文件，不调用模型
-npm run eval:conversations -- --dry-run
+pnpm run eval:conversations -- --dry-run
 
 # 使用当前配置的模型和人格生成基线报告
-npm run eval:conversations -- --output apps/backend/eval-results/latest.json
+pnpm run eval:conversations -- --output apps/backend/eval-results/latest.json
 
 # 默认使用配置中的正式 Agent 内核；也可以显式选择 rust 或 typescript
-npm run eval:conversations -- --kernel configured --repeat 3
+pnpm run eval:conversations -- --kernel configured --repeat 3
 
 # 与历史报告比较，输出分数、通过率和字数差异
-npm run eval:conversations -- --repeat 3 --baseline previous.json
+pnpm run eval:conversations -- --repeat 3 --baseline previous.json
 
 # 额外使用模型按 rubric 评审自然度、角色一致性和具体性
-npm run eval:conversations -- --judge
+pnpm run eval:conversations -- --judge
 
 # 指定其他评测文件
-npm run eval:conversations -- --suite path/to/conversations.yaml
+pnpm run eval:conversations -- --suite path/to/conversations.yaml
 ```
 
 规则检查失败或模型评审 `overall < 3` 时，命令返回非零退出码。报告不包含
@@ -53,9 +53,9 @@ Rust 意图分类和正式提示词也进入评测。
 ```
 
 ```powershell
-npm run eval:memory -- --dry-run
-npm run eval:memory -- --kernel configured --repeat 3
-npm run eval:memory -- --scenario preference-update-across-sessions
+pnpm run eval:memory -- --dry-run
+pnpm run eval:memory -- --kernel configured --repeat 3
+pnpm run eval:memory -- --scenario preference-update-across-sessions
 ```
 
 评测还会覆盖临时状态更新、事件分类、无记忆时防编造、恢复旧记忆后的

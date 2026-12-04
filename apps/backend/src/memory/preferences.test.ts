@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { loadSettings } from "../config/settings.js";
 import { Database } from "../storage/database.js";
 import { PreferenceProfileService } from "./preferences.js";
-import { MemoryService } from "./service.js";
+import { MemoryService } from "./fact-service.js";
 
 const directories: string[] = [];
 
@@ -26,11 +26,7 @@ function context() {
   settings.logging.level = "silent";
   const database = new Database(settings);
   const memory = new MemoryService(settings, database);
-  const preferences = new PreferenceProfileService(
-    settings,
-    database,
-    memory,
-  );
+  const preferences = new PreferenceProfileService(settings, database, memory);
   return { database, memory, preferences };
 }
 
@@ -139,9 +135,9 @@ describe("PreferenceProfileService", () => {
 
       const profiles = preferences.recalculate();
       expect(profiles[0]?.label).toBe("娱乐偏好");
-      expect(profiles.find((profile) => profile.label === "当前状态")?.score).toBeLessThan(
-        profiles[0]?.score ?? 0,
-      );
+      expect(
+        profiles.find((profile) => profile.label === "当前状态")?.score,
+      ).toBeLessThan(profiles[0]?.score ?? 0);
     } finally {
       database.close();
     }

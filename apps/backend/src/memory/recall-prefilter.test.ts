@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prefilterCandidates } from "./service.js";
+import { prefilterCandidates } from "./recall-service.js";
 
 describe("召回候选预过滤", () => {
   it("仅在大候选集上截断并优先保留词项和 boost 较高的条目", () => {

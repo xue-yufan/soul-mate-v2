@@ -110,8 +110,8 @@ Node.js 宿主继续负责：
 ## 验证
 
 ```powershell
-npm run test:rust
-npm run test -w @soul-mate/backend
+pnpm run test:rust
+pnpm --filter @soul-mate/backend run test
 cargo clippy --manifest-path packages/agent-rust/Cargo.toml --all-targets -- -D warnings
 ```
 

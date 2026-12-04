@@ -4,7 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadSettings } from "../config/settings.js";
-import { MemoryService } from "../memory/service.js";
+import { MemoryService } from "../memory/fact-service.js";
 import { Database } from "./database.js";
 
 const temporaryDirectories: string[] = [];

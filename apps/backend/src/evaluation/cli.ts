@@ -288,7 +288,7 @@ function parseArgs(args: string[]): CliOptions {
       index += 1;
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "用法：npm run eval:conversations -- " +
+        "用法：pnpm run eval:conversations -- " +
           "[--kernel configured|rust|typescript] [--repeat 3] " +
           "[--baseline previous.json] [--judge] " +
           "[--output report.json] [--suite file.yaml] [--dry-run]",

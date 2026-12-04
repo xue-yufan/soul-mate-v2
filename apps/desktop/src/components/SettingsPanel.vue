@@ -72,6 +72,11 @@
                 </div>
             </template>
 
+            <!-- ---------------- 本地模型管理 ---------------- -->
+            <template v-else-if="activeTab === 'models'">
+                <ModelManagerPanel :backend-ready="backend.status === 'ready'" />
+            </template>
+
             <!-- ---------------- 数据备份与恢复 ---------------- -->
             <template v-else-if="activeTab === 'data'">
                 <BaseField
@@ -315,6 +320,7 @@ import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import BaseModal from "@/components/base/BaseModal.vue";
 import BaseTabs, { type BaseTabItem } from "@/components/base/BaseTabs.vue";
+import ModelManagerPanel from "@/components/settings/ModelManagerPanel.vue";
 import type { UseConfigResult } from "@/composables/useConfig";
 import type { UseLocalSettingsResult } from "@/composables/useLocalSettings";
 import type { SettingsField } from "@/types/config";
@@ -354,6 +360,12 @@ const DATA_TAB: Tab = {
     description: "备份、恢复和数据库升级保护。",
 };
 
+const MODELS_TAB: Tab = {
+    id: "models",
+    title: "模型",
+    description: "检测本机模型、校验文件并导入到受管目录。",
+};
+
 const ABOUT_TAB: Tab = {
     id: "about",
     title: "关于",
@@ -362,6 +374,7 @@ const ABOUT_TAB: Tab = {
 
 const tabs = computed<Tab[]>(() => [
     LOCAL_TAB,
+    MODELS_TAB,
     DATA_TAB,
     ...(props.config.config.value?.settings.groups ?? []),
     ABOUT_TAB,

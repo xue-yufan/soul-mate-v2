@@ -38,7 +38,7 @@ await kernel.unload();
 ## 构建
 
 ```powershell
-npm run build:rust-napi
+pnpm run build:rust-napi
 ```
 
 构建脚本使用共享目录 `.cargo-target`，输出：
@@ -74,8 +74,8 @@ Agent 流程可用。
 ## 基准
 
 ```powershell
-npm run bench:embedding -- D:/models/mini-lm
-npm run bench:embedding:sidecar -- D:/models/mini-lm
+pnpm run bench:embedding -- D:/models/mini-lm
+pnpm run bench:embedding:sidecar -- D:/models/mini-lm
 ```
 
 两份基准使用相同模型，输出模型加载、16 条冷批、缓存命中批、两路并发、

@@ -305,6 +305,7 @@ function formatValue(value: unknown): string {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
+    line-clamp: 2;
     -webkit-line-clamp: 2;
 }
 

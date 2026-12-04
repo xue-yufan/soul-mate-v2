@@ -1,4 +1,8 @@
 node_modules/
+package-lock.json
+npm-shrinkwrap.json
+yarn.lock
+pnpm-debug.log*
 dist/
 data/
 release/

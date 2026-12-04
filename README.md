@@ -14,6 +14,7 @@ sidecar，Node.js 宿主继续负责模型 HTTP、SQLite、工具执行和用户
 - 记忆提取任务持久化，关闭应用后可恢复，并自动回填最近 20 轮历史对话
 - 全屏 3D 意识海：节点星图、主题锚点、时间演化、取代轨迹、搜索筛选和证据详情
 - 静默偏好画像：从活跃记忆计算主题兴趣分、置信度和来源依据
+- 设置内本地模型管理：检测嵌入、语音识别、TTS 和视觉状态，校验 SHA256 并导入受管模型目录
 - 滚动对话摘要：保留最近轮次，后台合并较早历史与已有摘要
 - 本地工具调用、按钮确认和“可以 / 不必了”自然语言确认
 - Windows stdio MCP 工具网关（Rust JSON-RPC/子进程生命周期）
@@ -46,15 +47,15 @@ sidecar，Node.js 宿主继续负责模型 HTTP、SQLite、工具执行和用户
 
 ## 环境要求
 
-- 开发环境需要 Node.js 24+ 和 npm 11+
+- 开发环境需要 Node.js 24+ 和 pnpm 11+
 - 构建 Rust sidecar 需要 Rust 1.85+ 和 Cargo
 - 打包后的桌面端使用 Electron 自带 Node 运行时，不要求用户另装 Node
 
 ## 安装
 
 ```powershell
-npm install
-npm run build:rust
+pnpm install
+pnpm run build:rust
 Copy-Item apps\backend\config.local.example.yaml apps\backend\config.local.yaml
 ```
 
@@ -71,7 +72,7 @@ $env:SOUL_MATE_MODEL__API_KEY = "sk-..."
 开发模式只需启动桌面端，桌面端会自动拉起后端：
 
 ```powershell
-npm run dev:desktop
+pnpm run dev:desktop
 ```
 
 开发渲染地址固定为 `http://127.0.0.1:5300/`。启动脚本会自动清理 IDE
@@ -80,7 +81,7 @@ npm run dev:desktop
 仅启动后端：
 
 ```powershell
-npm run dev:backend
+pnpm run dev:backend
 ```
 
 后端默认监听 `http://127.0.0.1:8000`。桌面端启动时会生成临时令牌，
@@ -90,22 +91,22 @@ HTTP 接口使用 Bearer 鉴权，WebSocket 必须先发送 `auth` 消息。
 ## 验证
 
 ```powershell
-npm run typecheck
-npm run test
-npm run test:rust
-npm run build
-npm run build:release
+pnpm run typecheck
+pnpm test
+pnpm run test:rust
+pnpm run build
+pnpm run build:release
 ```
 
 对话行为和回复长度使用固定评测集回归：
 
 ```powershell
-npm run eval:conversations -- --dry-run
-npm run eval:conversations -- --output apps/backend/eval-results/latest.json
-npm run eval:conversations -- --kernel configured --repeat 3
-npm run eval:conversations -- --repeat 3 --baseline apps/backend/eval-results/previous.json
-npm run eval:conversations -- --judge
-npm run eval:memory -- --kernel configured --repeat 3
+pnpm run eval:conversations -- --dry-run
+pnpm run eval:conversations -- --output apps/backend/eval-results/latest.json
+pnpm run eval:conversations -- --kernel configured --repeat 3
+pnpm run eval:conversations -- --repeat 3 --baseline apps/backend/eval-results/previous.json
+pnpm run eval:conversations -- --judge
+pnpm run eval:memory -- --kernel configured --repeat 3
 ```
 
 评测场景位于 `apps/backend/evals/conversations.yaml`，评分规则和扩展方式见
@@ -122,15 +123,15 @@ cargo clippy --manifest-path packages/agent-rust/Cargo.toml --all-targets -- -D 
 嵌入性能对照：
 
 ```powershell
-npm run bench:embedding -- D:/path/to/model
-npm run bench:embedding:sidecar -- D:/path/to/model
+pnpm run bench:embedding -- D:/path/to/model
+pnpm run bench:embedding:sidecar -- D:/path/to/model
 ```
 
 构建可运行目录：
 
 ```powershell
-npm run dist:dir -w soul-mate-frontend
-npm run smoke:dist
+pnpm --filter soul-mate-frontend run dist:dir
+pnpm run smoke:dist
 ```
 
 发布构建会同时生成 Rust sidecar、N-API 嵌入、MCP 网关和 OpenCV 视觉模块；
@@ -140,7 +141,7 @@ npm run smoke:dist
 生成 Windows 安装包：
 
 ```powershell
-npm run dist -w soul-mate-frontend
+pnpm --filter soul-mate-frontend run dist
 ```
 
 ## 配置

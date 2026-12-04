@@ -327,6 +327,19 @@ function setupDialogs(): void {
       content,
     };
   });
+
+  ipcMain.handle("dialog:open-model-directory", async (): Promise<string | null> => {
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const options: OpenDialogOptions = {
+      title: "选择模型包目录",
+      properties: ["openDirectory"],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return result.filePaths[0] ?? null;
+  });
 }
 
 const BACKEND_MODE_FLAG = "--soul-mate-backend";

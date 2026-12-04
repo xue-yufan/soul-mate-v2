@@ -4,15 +4,18 @@ import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
   MemoryExtractor,
-  MemoryService,
-  RecallService,
-  type MemoryFact,
   type MemoryExtractionResult,
-} from "../memory/service.js";
+} from "../memory/extractor.js";
+import { MemoryService } from "../memory/fact-service.js";
+import { RecallService } from "../memory/recall-service.js";
+import type { MemoryFact } from "../memory/types.js";
 import { Database } from "../storage/database.js";
 import { SqliteHistoryPort } from "../storage/history.js";
 import type { Settings } from "../config/settings.js";
-import { runKernelTurn, type KernelEvaluationOptions } from "./agent-evaluation.js";
+import {
+  runKernelTurn,
+  type KernelEvaluationOptions,
+} from "./agent-evaluation.js";
 
 export interface MemoryFactMatch {
   status?: string;
@@ -217,8 +220,7 @@ async function runMemoryScenario(input: {
         continue;
       }
 
-      const sessionId =
-        `memory-eval-${input.scenario.id}-${step.session ?? "main"}`;
+      const sessionId = `memory-eval-${input.scenario.id}-${step.session ?? "main"}`;
       const recent = await history.loadRecent(sessionId, {
         maxTurns: settings.agent.history_turns,
       });
@@ -347,7 +349,9 @@ function evaluateMemoryExpectations(
     checks.push({
       name: "response_any",
       passed: Boolean(hit),
-      detail: hit ? `命中：${hit}` : `未命中：${expected.responseAny.join("、")}`,
+      detail: hit
+        ? `命中：${hit}`
+        : `未命中：${expected.responseAny.join("、")}`,
     });
   }
   if (expected.responseExcludes?.length) {
@@ -421,9 +425,7 @@ function matchesFact(fact: MemoryFact, match: MemoryFactMatch): boolean {
   ) {
     return false;
   }
-  if (
-    match.contentIncludes?.some((text) => !fact.content.includes(text))
-  ) {
+  if (match.contentIncludes?.some((text) => !fact.content.includes(text))) {
     return false;
   }
   if (

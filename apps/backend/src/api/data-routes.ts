@@ -232,7 +232,7 @@ export function registerDataRoutes(
       "记忆模块未开启（features.memory=false）",
     );
     const query = request.query as Record<string, unknown>;
-    return runtime.memory.conflicts(queryInt(query.limit, 50, 1, 100));
+    return runtime.memoryConflicts.conflicts(queryInt(query.limit, 50, 1, 100));
   });
 
   app.post("/memory/conflicts/resolve", async (request) => {
@@ -249,7 +249,10 @@ export function registerDataRoutes(
     const conflictIds = Array.isArray(body.conflict_ids)
       ? body.conflict_ids.map(String).filter(Boolean)
       : [];
-    const resolved = runtime.memory.resolveConflict(keepId, conflictIds);
+    const resolved = runtime.memoryConflicts.resolveConflict(
+      keepId,
+      conflictIds,
+    );
     if (!resolved) throw new HttpError(404, "要保留的活跃记忆不存在");
     return resolved;
   });

@@ -12,19 +12,23 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
+          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
-      - run: npm ci
-      - run: npm run build:rust
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run test:rust
-      - run: npm run build
-      - run: npm run lint -w soul-mate-frontend
-      - run: npm run format:check -w soul-mate-frontend
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter soul-mate-frontend run postinstall
+      - run: pnpm run build:rust
+      - run: pnpm run typecheck
+      - run: pnpm test
+      - run: pnpm run test:rust
+      - run: pnpm run build
+      - run: pnpm --filter soul-mate-frontend run lint
+      - run: pnpm --filter soul-mate-frontend run format:check
       - run: cargo clippy --manifest-path packages/agent-rust/Cargo.toml --all-targets -- -D warnings
       - run: cargo clippy --manifest-path packages/embedding-core/Cargo.toml --all-targets -- -D warnings
       - run: cargo clippy --manifest-path packages/embedding-napi/Cargo.toml --all-targets -- -D warnings
@@ -37,23 +41,27 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
+          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
       - name: Install vcpkg
         run: |
           git clone --depth 1 https://github.com/microsoft/vcpkg.git D:\vcpkg
           D:\vcpkg\bootstrap-vcpkg.bat
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter soul-mate-frontend run postinstall
       - name: Build all desktop dependencies
         env:
           VCPKG_ROOT: D:\vcpkg
-        run: npm run build:release
+        run: pnpm run build:release
       - name: Package unpacked application
-        run: npm run package:dir -w soul-mate-frontend
-      - run: npm run smoke:dist
+        run: pnpm --filter soul-mate-frontend run package:dir
+      - run: pnpm run smoke:dist
       - uses: actions/upload-artifact@v4
         with:
           name: soul-mate-windows-unpacked

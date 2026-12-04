@@ -62,7 +62,7 @@ export class McpGatewayClient {
     if (this.available) return [];
     const command = defaultGatewayCommand();
     if (!command) {
-      throw new Error("Rust MCP 网关不存在：请先运行 npm run build:rust-mcp");
+      throw new Error("Rust MCP 网关不存在：请先运行 pnpm run build:rust-mcp");
     }
     await this.spawnGateway(command);
     const result = await this.requestControl(

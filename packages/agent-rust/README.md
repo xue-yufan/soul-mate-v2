@@ -67,7 +67,7 @@ Node.js 宿主继续拥有 SQLite、模型 HTTP、记忆存储、工具执行、
 ## 构建
 
 ```powershell
-npm run build:rust
+pnpm run build:rust
 ```
 
 发布二进制位于：
@@ -94,9 +94,9 @@ agent:
 ## 验证
 
 ```powershell
-npm run test:rust
+pnpm run test:rust
 cargo clippy --manifest-path packages/agent-rust/Cargo.toml --all-targets -- -D warnings
-npm run test -w @soul-mate/backend
+pnpm --filter @soul-mate/backend run test
 ```
 
 Rust 集成测试会启动真实二进制，覆盖握手、并发运行、多块流、取消、超大输入

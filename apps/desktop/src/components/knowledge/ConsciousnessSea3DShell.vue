@@ -213,133 +213,17 @@
             </aside>
 
             <aside class="sea-right" :class="{ 'has-detail': selectedNode }" aria-label="记忆详情">
-                <template v-if="selectedNode">
-                    <div class="detail-head">
-                        <button
-                            type="button"
-                            class="icon-ghost"
-                            aria-label="返回记忆流"
-                            title="返回记忆流"
-                            @click="clearSelection"
-                        >
-                            ←
-                        </button>
-                        <span
-                            class="badge"
-                            :style="{
-                                color: memoryTypeColor(selectedNode.type),
-                                background: memoryTypeMeta(selectedNode.type).tint,
-                                borderColor: `${memoryTypeColor(selectedNode.type)}44`,
-                            }"
-                        >
-                            {{ memoryTypeLabel(selectedNode.type) }}
-                        </span>
-                        <span class="status" :class="`status-${selectedNode.status}`">
-                            {{ statusLabel(selectedNode.status) }}
-                        </span>
-                        <span v-if="selectedNode.pinned" class="sea-pinned">固定</span>
-                        <span v-if="selectedNode.subject" class="subject">
-                            {{ selectedNode.subject }}
-                        </span>
-                        <button
-                            type="button"
-                            class="icon-ghost detail-close"
-                            aria-label="关闭详情"
-                            title="关闭详情"
-                            @click="clearSelection"
-                        >
-                            ×
-                        </button>
-                    </div>
-
-                    <div class="detail-scroll">
-                        <h2>{{ selectedNode.content }}</h2>
-                        <blockquote
-                            v-if="
-                                selectedNode.evidence &&
-                                selectedNode.evidence !== selectedNode.content
-                            "
-                            class="evidence"
-                        >
-                            “{{ selectedNode.evidence }}”
-                        </blockquote>
-
-                        <dl class="facts">
-                            <div>
-                                <dt>重要性</dt>
-                                <dd>{{ selectedNode.importance.toFixed(2) }}</dd>
-                            </div>
-                            <div>
-                                <dt>置信度</dt>
-                                <dd>{{ selectedNode.confidence.toFixed(2) }}</dd>
-                            </div>
-                            <div>
-                                <dt>最近确认</dt>
-                                <dd>{{ formatTime(selectedNode.last_confirmed_at) }}</dd>
-                            </div>
-                            <div>
-                                <dt>形成时间</dt>
-                                <dd>{{ formatTime(selectedNode.created_at) }}</dd>
-                            </div>
-                        </dl>
-
-                        <p class="detail-source">来源 · {{ sourceLabel(selectedNode.source) }}</p>
-                        <p v-if="selectedNode.superseded_by" class="superseded-note">
-                            这条记忆已经被同主题的新记忆取代。
-                        </p>
-
-                        <section v-if="lifecycleChain.length > 0" class="lifecycle">
-                            <h3>记忆轨迹</h3>
-                            <button
-                                v-for="node in lifecycleChain"
-                                :key="node.id"
-                                type="button"
-                                class="chain-step"
-                                :class="{
-                                    current: node.id === selectedNode.id,
-                                    superseded: node.status === 'superseded',
-                                }"
-                                @click="selectNodeById(node.id)"
-                            >
-                                <span class="chain-time">{{
-                                    formatCardTime(node.created_at)
-                                }}</span>
-                                <span class="chain-content">{{ node.content }}</span>
-                            </button>
-                        </section>
-
-                        <div class="detail-actions">
-                            <BaseButton
-                                v-if="selectedNode.status === 'active'"
-                                size="small"
-                                :disabled="acting"
-                                @click="togglePinnedSelected"
-                            >
-                                {{ selectedNode.pinned ? "取消固定" : "固定记忆" }}
-                            </BaseButton>
-                            <BaseButton
-                                v-if="
-                                    selectedNode.status === 'superseded' ||
-                                    selectedNode.status === 'deleted'
-                                "
-                                size="small"
-                                :disabled="acting"
-                                @click="restoreSelected"
-                            >
-                                恢复记忆
-                            </BaseButton>
-                            <BaseButton
-                                v-if="selectedNode.status === 'active'"
-                                variant="danger"
-                                size="small"
-                                :disabled="acting"
-                                @click="deleteSelected"
-                            >
-                                删除记忆
-                            </BaseButton>
-                        </div>
-                    </div>
-                </template>
+                <MemorySeaDetailPanel
+                    v-if="selectedNode"
+                    :node="selectedNode"
+                    :lifecycle-chain="lifecycleChain"
+                    :acting="acting"
+                    @close="clearSelection"
+                    @restore="restoreSelected"
+                    @delete="deleteSelected"
+                    @toggle-pin="togglePinnedSelected"
+                    @select="selectNodeById"
+                />
 
                 <template v-else>
                     <div class="rail-head">
@@ -470,19 +354,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import BaseButton from "@/components/base/BaseButton.vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import BaseModal from "@/components/base/BaseModal.vue";
 import { memoryApi } from "@/api/memory";
 import { isApiError } from "@/api/http";
-import type { MemoryGraphCluster, MemoryGraphNode, MemoryGraphResponse } from "@/types/knowledge";
+import type { MemoryGraphNode, MemoryGraphResponse } from "@/types/knowledge";
+import { MEMORY_TYPE_META, memoryTypeColor, memoryTypeLabel } from "@/utils/memorySeaTheme";
 import {
-    MEMORY_TYPE_META,
-    memoryTypeColor,
-    memoryTypeLabel,
-    memoryTypeMeta,
-} from "@/utils/memorySeaTheme";
+    parseMemoryTime as parseTime,
+    useMemorySeaData,
+    type MemorySeaLens,
+} from "@/composables/useMemorySeaData";
 import ConsciousnessSea3D from "./ConsciousnessSea3D.vue";
+import MemorySeaDetailPanel from "./MemorySeaDetailPanel.vue";
 
 const props = defineProps<{
     open: boolean;
@@ -513,7 +397,7 @@ const searchOpen = ref(false);
 const typeFilter = ref("");
 const statusFilter = ref("");
 const includeDeleted = ref(false);
-const lens = ref<"all" | "important" | "recent">("all");
+const lens = ref<MemorySeaLens>("all");
 const selectedId = ref<string | null>(null);
 const focusedCluster = ref<string | null>(null);
 const timelineValue = ref(Date.now());
@@ -524,120 +408,29 @@ const isOsFullscreen = ref(false);
 let playbackTimer: ReturnType<typeof setInterval> | null = null;
 let searchCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
-const nodeById = computed(() => new Map((graph.value?.nodes ?? []).map((node) => [node.id, node])));
-const nodeTimeById = computed(
-    () =>
-        new Map(
-            (graph.value?.nodes ?? []).map(
-                (node) => [node.id, parseTime(node.created_at)] as const,
-            ),
-        ),
-);
-
-const searchableNodes = computed(() => {
-    const query = search.value.toLocaleLowerCase();
-    return (graph.value?.nodes ?? []).filter((node) => {
-        if (typeFilter.value && node.type !== typeFilter.value) return false;
-        if (!query) return true;
-        return [node.content, node.subject ?? "", node.evidence ?? "", node.type, node.status].some(
-            (text) => text.toLocaleLowerCase().includes(query),
-        );
-    });
-});
-
-const sceneNodes = computed(() => {
-    let nodes = searchableNodes.value;
-    if (statusFilter.value) {
-        nodes = nodes.filter((node) => node.status === statusFilter.value);
-    }
-    if (lens.value === "important") {
-        nodes = nodes.filter((node) => node.importance >= 0.72);
-    } else if (lens.value === "recent") {
-        const cutoff = Date.now() - 7 * 86_400_000;
-        nodes = nodes.filter((node) => parseTime(node.created_at) >= cutoff);
-    }
-    return nodes;
-});
-
-const sceneNodeIds = computed(() => new Set(sceneNodes.value.map((node) => node.id)));
-const sceneEdges = computed(() =>
-    (graph.value?.edges ?? []).filter(
-        (edge) => sceneNodeIds.value.has(edge.source) && sceneNodeIds.value.has(edge.target),
-    ),
-);
-
-const displayClusters = computed<MemoryGraphCluster[]>(() => {
-    const grouped = new Map<string, MemoryGraphCluster>();
-    for (const node of sceneNodes.value) {
-        const existing = grouped.get(node.cluster_id);
-        if (existing) {
-            existing.count += 1;
-        } else {
-            grouped.set(node.cluster_id, {
-                id: node.cluster_id,
-                type: node.type,
-                label: node.subject ?? "未分类",
-                count: 1,
-            });
-        }
-    }
-    return [...grouped.values()];
-});
-
-const timelineMin = computed(() => {
-    let earliest = Number.POSITIVE_INFINITY;
-    for (const node of sceneNodes.value) {
-        earliest = Math.min(earliest, nodeTimeById.value.get(node.id) ?? Number.POSITIVE_INFINITY);
-    }
-    return Number.isFinite(earliest) ? Math.max(0, earliest - 60_000) : Date.now() - 86_400_000;
-});
-const timelineMax = computed(() => {
-    let latest = Number.NEGATIVE_INFINITY;
-    for (const node of sceneNodes.value) {
-        latest = Math.max(latest, nodeTimeById.value.get(node.id) ?? Number.NEGATIVE_INFINITY);
-    }
-    return Number.isFinite(latest) ? latest + 60_000 : Date.now();
-});
-const timelineProgress = computed(() => {
-    const span = Math.max(1, timelineMax.value - timelineMin.value);
-    return Math.min(100, Math.max(0, ((timelineValue.value - timelineMin.value) / span) * 100));
-});
-const nodesAtTime = computed(() =>
-    sceneNodes.value.filter(
-        (node) => (nodeTimeById.value.get(node.id) ?? 0) <= timelineValue.value,
-    ),
-);
-const searchResults = computed(() => searchableNodes.value);
-const selectedNode = computed(() =>
-    selectedId.value ? (nodeById.value.get(selectedId.value) ?? null) : null,
-);
-const spotlightNodes = computed(() =>
-    [...nodesAtTime.value]
-        .filter((node) => node.status === "active")
-        .sort(
-            (left, right) =>
-                parseTime(right.created_at) - parseTime(left.created_at) ||
-                right.importance - left.importance,
-        )
-        .slice(0, 3),
-);
-const streamNodes = computed(() =>
-    [...nodesAtTime.value]
-        .sort((left, right) => parseTime(right.created_at) - parseTime(left.created_at))
-        .slice(0, 40),
-);
-const stats = computed(
-    () => graph.value?.stats ?? { total: 0, active: 0, superseded: 0, deleted: 0 },
-);
-const lifecycleChain = computed(() => {
-    if (!selectedNode.value) return [];
-    return (graph.value?.nodes ?? [])
-        .filter(
-            (node) =>
-                node.type === selectedNode.value?.type &&
-                node.cluster_id === selectedNode.value?.cluster_id,
-        )
-        .sort((left, right) => parseTime(left.created_at) - parseTime(right.created_at));
+const {
+    nodeById,
+    sceneNodes,
+    sceneEdges,
+    displayClusters,
+    timelineMin,
+    timelineMax,
+    timelineProgress,
+    nodesAtTime,
+    searchResults,
+    selectedNode,
+    spotlightNodes,
+    streamNodes,
+    stats,
+    lifecycleChain,
+} = useMemorySeaData({
+    graph,
+    search,
+    typeFilter,
+    statusFilter,
+    lens,
+    timelineValue,
+    selectedId,
 });
 
 async function reload(): Promise<void> {
@@ -844,11 +637,6 @@ function onDocumentKeydown(event: KeyboardEvent): void {
     searchInput.value?.focus();
 }
 
-function parseTime(iso: string): number {
-    const value = Date.parse(iso);
-    return Number.isFinite(value) ? value : 0;
-}
-
 function formatTimeline(timestamp: number): string {
     return new Date(timestamp).toLocaleString("zh-CN", {
         month: "2-digit",
@@ -879,20 +667,6 @@ function formatCardTime(iso: string): string {
         month: "2-digit",
         day: "2-digit",
     });
-}
-
-function statusLabel(status: string): string {
-    if (status === "active") return "活跃";
-    if (status === "superseded") return "已取代";
-    if (status === "deleted") return "已删除";
-    return status;
-}
-
-function sourceLabel(source: string | null): string {
-    if (!source) return "未知来源";
-    if (source === "conversation") return "对话提取";
-    if (source === "manual") return "手动记录";
-    return source;
 }
 
 watch(
@@ -1537,6 +1311,7 @@ onBeforeUnmount(() => {
     line-height: 1.65;
     word-break: break-word;
     -webkit-box-orient: vertical;
+    line-clamp: 3;
     -webkit-line-clamp: 3;
 }
 
@@ -1549,6 +1324,7 @@ onBeforeUnmount(() => {
     font-size: 10px;
     line-height: 1.55;
     -webkit-box-orient: vertical;
+    line-clamp: 2;
     -webkit-line-clamp: 2;
 }
 
@@ -1623,241 +1399,6 @@ onBeforeUnmount(() => {
         rgba(6, 17, 32, 0.72);
 }
 
-.detail-head {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 7px;
-    margin-bottom: 13px;
-}
-
-.icon-ghost {
-    display: inline-grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    flex: 0 0 auto;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    background: transparent;
-    color: #b3a3cf;
-    font: inherit;
-    font-size: 15px;
-    line-height: 1;
-    cursor: pointer;
-    transition:
-        color 0.18s ease,
-        background 0.18s ease,
-        border-color 0.18s ease;
-}
-
-.icon-ghost:hover {
-    border-color: rgba(190, 160, 255, 0.16);
-    background: rgba(165, 140, 235, 0.08);
-    color: #f8f0ff;
-}
-
-.detail-close {
-    margin-left: auto;
-}
-
-.badge,
-.status,
-.sea-pinned {
-    padding: 3px 8px;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    font-size: 9.5px;
-    letter-spacing: 0.06em;
-    white-space: nowrap;
-}
-
-.status {
-    color: #86c9a8;
-    background: rgba(126, 200, 160, 0.09);
-    border-color: rgba(126, 200, 160, 0.14);
-}
-
-.sea-pinned {
-    color: #9db8ff;
-    background: rgba(118, 155, 235, 0.12);
-    border-color: rgba(118, 155, 235, 0.2);
-}
-
-.status-superseded,
-.status-deleted {
-    color: #d0a080;
-    background: rgba(208, 160, 128, 0.08);
-    border-color: rgba(208, 160, 128, 0.15);
-}
-
-.subject {
-    max-width: 100%;
-    overflow: hidden;
-    color: #9a86b8;
-    font-size: 9.5px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.sea-right h2 {
-    margin: 0;
-    color: #eef8ff;
-    font-size: 16px;
-    font-weight: 450;
-    line-height: 1.7;
-    word-break: break-word;
-}
-
-.evidence {
-    margin: 14px 0;
-    padding: 10px 12px;
-    border-left: 2px solid rgba(196, 167, 255, 0.55);
-    border-radius: 0 8px 8px 0;
-    background: rgba(0, 0, 0, 0.2);
-    color: #a9c6de;
-    font-size: 11.5px;
-    line-height: 1.7;
-}
-
-.facts {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin: 16px 0;
-    padding: 13px 0;
-    border-top: 1px solid rgba(190, 160, 255, 0.08);
-    border-bottom: 1px solid rgba(190, 160, 255, 0.08);
-}
-
-.facts dt {
-    margin-bottom: 4px;
-    color: #607e9a;
-    font-size: 9px;
-    letter-spacing: 0.1em;
-}
-
-.facts dd {
-    margin: 0;
-    color: #e2d6f5;
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-}
-
-.detail-source {
-    margin: 2px 0 12px;
-    color: #7a6a96;
-    font-size: 9.5px;
-    letter-spacing: 0.06em;
-}
-
-.superseded-note {
-    padding: 9px 11px;
-    border: 1px solid rgba(208, 160, 128, 0.12);
-    border-radius: 8px;
-    background: rgba(208, 160, 128, 0.07);
-    color: #d0a080;
-    font-size: 10.5px;
-    line-height: 1.6;
-}
-
-.lifecycle {
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid rgba(190, 160, 255, 0.08);
-}
-
-.lifecycle h3 {
-    margin: 0 0 9px;
-    color: #9a86b8;
-    font-size: 9px;
-    font-weight: 500;
-    letter-spacing: 0.16em;
-}
-
-.chain-step {
-    position: relative;
-    width: 100%;
-    display: grid;
-    grid-template-columns: 54px minmax(0, 1fr);
-    gap: 8px;
-    padding: 7px 8px 7px 16px;
-    border: 0;
-    border-left: 1px solid rgba(190, 160, 255, 0.1);
-    background: transparent;
-    color: #c3b2dd;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
-.chain-step::before {
-    content: "";
-    position: absolute;
-    left: -3px;
-    top: 12px;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: #6f9fc8;
-}
-
-.chain-step.superseded {
-    opacity: 0.55;
-}
-
-.chain-step.current {
-    border-left-color: rgba(196, 167, 255, 0.5);
-    background: rgba(165, 140, 235, 0.06);
-}
-
-.chain-step.current::before {
-    background: var(--sea-accent);
-    box-shadow: 0 0 8px var(--sea-accent);
-}
-
-.chain-time {
-    color: #7a6a96;
-    font-size: 9px;
-    font-variant-numeric: tabular-nums;
-}
-
-.chain-content {
-    overflow: hidden;
-    font-size: 10px;
-    line-height: 1.5;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.detail-scroll {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-    overflow-y: auto;
-    padding-right: 4px;
-    scrollbar-color: rgba(160, 140, 210, 0.24) transparent;
-    scrollbar-width: thin;
-}
-
-.detail-scroll::-webkit-scrollbar {
-    width: 4px;
-}
-
-.detail-scroll::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: rgba(160, 140, 210, 0.24);
-}
-
-.detail-actions {
-    display: flex;
-    gap: 8px;
-    margin-top: auto;
-    padding-top: 16px;
-    border-top: 1px solid rgba(190, 160, 255, 0.08);
-}
-
 .stream {
     flex: 1;
     min-height: 0;
@@ -1918,6 +1459,7 @@ onBeforeUnmount(() => {
     font-weight: 450;
     line-height: 1.55;
     -webkit-box-orient: vertical;
+    line-clamp: 2;
     -webkit-line-clamp: 2;
 }
 

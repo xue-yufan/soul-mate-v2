@@ -68,7 +68,7 @@ agent:
 
 `RustSidecarKernel` uses NDJSON/stdio transport with per-run cancellation and
 `host_call`/`host_result` multiplexing. The executable is built by
-`npm run build:rust` and bundled under `resources/agent-rust`. Enabling `rust`
+`pnpm run build:rust` and bundled under `resources/agent-rust`. Enabling `rust`
 without an executable fails loudly instead of silently selecting a different
 implementation.
 

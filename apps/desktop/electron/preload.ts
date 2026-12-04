@@ -26,4 +26,7 @@ contextBridge.exposeInMainWorld("soulMate", {
 
   // 新增：打开系统文件选择对话框，返回选中的绝对路径；用户取消返回 null
   openTextFile: (): Promise<PickedTextFile | null> => ipcRenderer.invoke("dialog:open-text-file"),
+
+  openModelDirectory: (): Promise<string | null> =>
+    ipcRenderer.invoke("dialog:open-model-directory"),
 });

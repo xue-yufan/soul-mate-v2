@@ -10,13 +10,12 @@ import { RollingSummaryService } from "./storage/summarizer.js";
 import { RealtimeHub } from "./realtime/hub.js";
 import { ResumableRunRegistry } from "./realtime/runs.js";
 import { OpenAICompatibleModel } from "./model/openai-compatible.js";
-import {
-  DocumentService,
-  MemoryExtractor,
-  MemoryService,
-  RecallService,
-  WorldbookService,
-} from "./memory/service.js";
+import { ConflictService } from "./memory/conflict-service.js";
+import { DocumentService } from "./memory/document-service.js";
+import { MemoryExtractor } from "./memory/extractor.js";
+import { MemoryService } from "./memory/fact-service.js";
+import { RecallService } from "./memory/recall-service.js";
+import { WorldbookService } from "./memory/worldbook-service.js";
 import { RustSidecarKernel } from "./agent/rust-kernel.js";
 import { PendingRegistry } from "./permission/pending.js";
 import { CameraBroker } from "./vision/camera-broker.js";
@@ -26,12 +25,14 @@ import { EmbeddingService } from "./memory/embedding-service.js";
 import { McpManager } from "./mcp/manager.js";
 import { LocalAsr } from "./voice/asr.js";
 import { PreferenceProfileService } from "./memory/preferences.js";
+import { ModelPackageManager } from "./models/package-manager.js";
 
 export class Runtime {
   settings: Settings;
   readonly bootId = crypto.randomUUID().replaceAll("-", "");
   readonly startedAt = Date.now();
   readonly localToken: string | null;
+  readonly modelPackages: ModelPackageManager;
   readonly database: Database;
   readonly persona: Persona;
   readonly history: SqliteHistoryPort;
@@ -44,6 +45,7 @@ export class Runtime {
   kernel: AgentKernel;
   summary: RollingSummaryService;
   memory: MemoryService;
+  memoryConflicts: ConflictService;
   preferences: PreferenceProfileService;
   recall: RecallService;
   documents: DocumentService;
@@ -55,7 +57,9 @@ export class Runtime {
   asr: LocalAsr;
   private reloading = Promise.resolve();
   private shuttingDown = false;
-  private readonly shutdownRequestHandlers = new Set<(reason: string) => void>();
+  private readonly shutdownRequestHandlers = new Set<
+    (reason: string) => void
+  >();
 
   constructor(
     initial?: Settings,
@@ -66,6 +70,7 @@ export class Runtime {
         ? options.localToken
         : process.env.SOUL_MATE_LOCAL_TOKEN?.trim() || null;
     this.settings = initial ?? loadSettings();
+    this.modelPackages = new ModelPackageManager(this);
     this.database = new Database(this.settings);
     this.persona = new Persona(this.settings.persona.file);
     this.history = new SqliteHistoryPort(this.database);
@@ -81,6 +86,7 @@ export class Runtime {
     });
     this.mcp = new McpManager(this.settings);
     this.memory = new MemoryService(this.settings, this.database);
+    this.memoryConflicts = new ConflictService(this.database, this.memory);
     this.preferences = new PreferenceProfileService(
       this.settings,
       this.database,
@@ -133,9 +139,9 @@ export class Runtime {
         );
         const oldSummary = this.summary;
         const oldExtractor = this.extractor;
-      const nextEmbedding = new EmbeddingService(nextSettings, {
-        database: this.database,
-      });
+        const nextEmbedding = new EmbeddingService(nextSettings, {
+          database: this.database,
+        });
         const oldEmbedding = this.embedding;
         const nextMcp = new McpManager(nextSettings);
         const oldMcp = this.mcp;
@@ -147,6 +153,7 @@ export class Runtime {
         this.summary = nextSummary;
         this.embedding = nextEmbedding;
         this.memory = new MemoryService(nextSettings, this.database);
+        this.memoryConflicts = new ConflictService(this.database, this.memory);
         this.preferences = new PreferenceProfileService(
           nextSettings,
           this.database,

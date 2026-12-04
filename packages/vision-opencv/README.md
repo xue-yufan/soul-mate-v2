@@ -21,7 +21,7 @@
 
 ```powershell
 $env:VCPKG_ROOT = "D:/vcpkg"
-npm run build:vision-opencv
+pnpm run build:vision-opencv
 ```
 
 输出：

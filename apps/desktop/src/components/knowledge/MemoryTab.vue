@@ -45,146 +45,14 @@
                 <span class="count">共 {{ total }} 条</span>
             </div>
 
-            <section v-if="diagnosticsOpen" class="recall-diagnostics" aria-label="召回诊断">
-                <form class="recall-form" @submit.prevent="runRecall">
-                    <input
-                        v-model.trim="recallQuery"
-                        class="recall-input"
-                        type="search"
-                        placeholder="输入一句话，查看会调用哪些记忆以及原因"
-                        aria-label="测试记忆召回"
-                    />
-                    <BaseButton type="submit" :loading="recallLoading" :disabled="!recallQuery">
-                        测试召回
-                    </BaseButton>
-                </form>
+            <MemoryRecallDiagnostics v-if="diagnosticsOpen" />
 
-                <p v-if="recallError" class="recall-error" role="alert">{{ recallError }}</p>
-
-                <div v-if="recallMetrics" class="recall-metrics">
-                    <span>请求 {{ recallMetrics.requests }}</span>
-                    <span>平均 {{ recallMetrics.average_duration_ms.toFixed(1) }} ms</span>
-                    <span>空结果 {{ recallMetrics.empty_results }}</span>
-                    <span v-if="recallMetrics.semantic_requests > 0">
-                        语义回退 {{ recallMetrics.semantic_fallbacks }}
-                    </span>
-                </div>
-
-                <div v-if="recallTrace" class="recall-result">
-                    <div class="recall-summary">
-                        <strong>{{ recallTrace.duration_ms.toFixed(1) }} ms</strong>
-                        <span>{{ recallTrace.semantic_used ? "语义 + 词项" : "词项检索" }}</span>
-                        <span v-if="recallTrace.semantic_fallback" class="fallback">
-                            语义不可用，已回退
-                        </span>
-                    </div>
-
-                    <p v-if="recallTrace.groups.length === 0" class="recall-empty">
-                        当前没有满足阈值的记忆，Agent 本轮不会收到相关召回。
-                    </p>
-
-                    <section
-                        v-for="group in recallTrace.groups"
-                        :key="group.kind"
-                        class="recall-group"
-                    >
-                        <header>
-                            <span>{{ group.title }}</span>
-                            <small>
-                                候选 {{ group.candidate_count }} · 选中
-                                {{ group.selected_count }}
-                            </small>
-                        </header>
-                        <article v-for="item in group.items" :key="item.id" class="recall-item">
-                            <div class="recall-item-head">
-                                <span class="recall-type">{{ item.type }}</span>
-                                <span v-if="item.subject" class="recall-subject">
-                                    {{ item.subject }}
-                                </span>
-                                <span class="recall-score">
-                                    {{ Math.round(Math.min(1, item.final_score) * 100) }}%
-                                </span>
-                            </div>
-                            <p>{{ item.content }}</p>
-                            <div class="recall-reasons">
-                                <span v-for="reason in item.reasons" :key="reason">
-                                    {{ reason }}
-                                </span>
-                            </div>
-                            <small class="recall-scores">
-                                词项 {{ Math.round(item.lexical_score * 100) }}% · 语义
-                                {{ Math.round(item.semantic_score * 100) }}%
-                            </small>
-                        </article>
-                    </section>
-                </div>
-            </section>
-
-            <section v-if="conflictsOpen" class="conflict-panel" aria-label="记忆冲突复核">
-                <header class="conflict-panel-head">
-                    <div>
-                        <strong>冲突复核</strong>
-                        <span>同主题多条活跃记忆，或不同主题下高度相似的内容</span>
-                    </div>
-                    <BaseButton size="small" :loading="conflictLoading" @click="loadConflicts">
-                        重新扫描
-                    </BaseButton>
-                </header>
-
-                <p v-if="conflictError" class="recall-error" role="alert">
-                    {{ conflictError }}
-                </p>
-                <p v-else-if="!conflictLoading && conflicts.length === 0" class="conflict-empty">
-                    当前没有需要复核的记忆冲突。
-                </p>
-
-                <article v-for="conflict in conflicts" :key="conflict.id" class="conflict-card">
-                    <header>
-                        <span class="conflict-severity" :class="conflict.severity">
-                            {{ conflict.severity === "high" ? "高优先级" : "建议复核" }}
-                        </span>
-                        <span>{{ conflict.reason }}</span>
-                    </header>
-
-                    <div class="conflict-items">
-                        <div
-                            v-for="item in conflict.items"
-                            :key="item.id"
-                            class="conflict-item"
-                            :class="{ recommended: item.id === conflict.recommended_keep_id }"
-                        >
-                            <div class="conflict-item-head">
-                                <span class="recall-type">{{ item.type }}</span>
-                                <span v-if="item.pinned" class="pinned-badge">固定</span>
-                                <span
-                                    v-if="item.id === conflict.recommended_keep_id"
-                                    class="recommend-badge"
-                                >
-                                    建议保留
-                                </span>
-                                <span v-if="item.subject" class="recall-subject">
-                                    {{ item.subject }}
-                                </span>
-                            </div>
-                            <p>{{ item.content }}</p>
-                            <div class="conflict-item-foot">
-                                <span>
-                                    置信度 {{ Math.round(item.confidence * 100) }}% · 重要性
-                                    {{ Math.round(item.importance * 100) }}%
-                                </span>
-                                <BaseButton
-                                    size="small"
-                                    :loading="resolvingConflictId === item.id"
-                                    :disabled="resolvingConflictId !== null"
-                                    @click="resolveConflict(conflict, item)"
-                                >
-                                    保留这一条
-                                </BaseButton>
-                            </div>
-                        </div>
-                    </div>
-                </article>
-            </section>
+            <MemoryConflictReview
+                v-if="conflictsOpen"
+                ref="conflictReview"
+                @count-change="conflictTotal = $event"
+                @resolved="reload"
+            />
 
             <div v-if="error" class="error" role="alert">{{ error }}</div>
 
@@ -292,15 +160,12 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
+import MemoryConflictReview from "./MemoryConflictReview.vue";
+import MemoryRecallDiagnostics from "./MemoryRecallDiagnostics.vue";
 import vReveal from "@/directives/reveal";
 import { memoryApi } from "@/api/memory";
 import { isApiError } from "@/api/http";
-import type {
-    MemoryConflict,
-    MemoryFact,
-    MemoryRecallMetrics,
-    MemoryRecallTrace,
-} from "@/types/knowledge";
+import type { MemoryFact } from "@/types/knowledge";
 
 const props = defineProps<{
     enabled: boolean;
@@ -312,17 +177,9 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 const statusFilter = ref<string>("active");
 const diagnosticsOpen = ref(false);
-const recallQuery = ref("");
-const recallLoading = ref(false);
-const recallError = ref<string | null>(null);
-const recallTrace = ref<MemoryRecallTrace | null>(null);
-const recallMetrics = ref<MemoryRecallMetrics | null>(null);
 const conflictsOpen = ref(false);
-const conflicts = ref<MemoryConflict[]>([]);
 const conflictTotal = ref(0);
-const conflictLoading = ref(false);
-const conflictError = ref<string | null>(null);
-const resolvingConflictId = ref<string | null>(null);
+const conflictReview = ref<{ reload: () => Promise<void> } | null>(null);
 
 const editingId = ref<string | null>(null);
 const editContent = ref("");
@@ -356,30 +213,6 @@ function toggleDiagnostics() {
     diagnosticsOpen.value = !diagnosticsOpen.value;
     if (diagnosticsOpen.value) {
         conflictsOpen.value = false;
-        void loadRecallMetrics();
-    }
-}
-
-async function loadRecallMetrics() {
-    try {
-        recallMetrics.value = await memoryApi.recallMetrics();
-    } catch (err) {
-        recallError.value = isApiError(err) ? err.message : String(err);
-    }
-}
-
-async function runRecall() {
-    const query = recallQuery.value.trim();
-    if (!query || recallLoading.value) return;
-    recallLoading.value = true;
-    recallError.value = null;
-    try {
-        recallTrace.value = await memoryApi.recall(query);
-        await loadRecallMetrics();
-    } catch (err) {
-        recallError.value = isApiError(err) ? err.message : String(err);
-    } finally {
-        recallLoading.value = false;
     }
 }
 
@@ -387,38 +220,6 @@ function toggleConflicts() {
     conflictsOpen.value = !conflictsOpen.value;
     if (conflictsOpen.value) {
         diagnosticsOpen.value = false;
-        void loadConflicts();
-    }
-}
-
-async function loadConflicts() {
-    conflictLoading.value = true;
-    conflictError.value = null;
-    try {
-        const result = await memoryApi.conflicts(50);
-        conflicts.value = result.items;
-        conflictTotal.value = result.total;
-    } catch (err) {
-        conflictError.value = isApiError(err) ? err.message : String(err);
-    } finally {
-        conflictLoading.value = false;
-    }
-}
-
-async function resolveConflict(conflict: MemoryConflict, keep: MemoryFact) {
-    if (resolvingConflictId.value) return;
-    resolvingConflictId.value = keep.id;
-    conflictError.value = null;
-    try {
-        await memoryApi.resolveConflict(
-            keep.id,
-            conflict.items.filter((item) => item.id !== keep.id).map((item) => item.id),
-        );
-        await Promise.all([loadConflicts(), reload()]);
-    } catch (err) {
-        conflictError.value = isApiError(err) ? err.message : String(err);
-    } finally {
-        resolvingConflictId.value = null;
     }
 }
 
@@ -455,7 +256,7 @@ async function togglePin(item: MemoryFact) {
         const updated = await memoryApi.update(item.id, { pinned: !item.pinned });
         const idx = items.value.findIndex((entry) => entry.id === item.id);
         if (idx >= 0) items.value[idx] = updated;
-        if (conflictsOpen.value) void loadConflicts();
+        if (conflictsOpen.value) void conflictReview.value?.reload();
     } catch (err) {
         error.value = isApiError(err) ? err.message : String(err);
     }
@@ -634,282 +435,12 @@ watch(
     font-variant-numeric: tabular-nums;
 }
 
-.recall-diagnostics {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-    max-height: 42vh;
-    padding: 12px 20px;
-    overflow-y: auto;
-    border-bottom: 1px solid var(--hairline-soft);
-    background: rgba(20, 20, 32, 0.72);
-}
-
-.recall-form {
-    display: flex;
-    gap: 8px;
-}
-
-.recall-input {
-    flex: 1;
-    min-width: 0;
-    padding: 7px 10px;
-    border: 1px solid var(--hairline);
-    border-radius: 6px;
-    background: var(--surface-sunken);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 13px;
-    outline: none;
-}
-
-.recall-input:focus {
-    border-color: var(--accent-soft);
-}
-
-.recall-error {
-    margin: 0;
-    color: var(--status-danger);
-    font-size: 12px;
-}
-
-.recall-metrics,
-.recall-summary,
-.recall-item-head,
-.recall-reasons,
-.recall-scores {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    align-items: center;
-}
-
-.recall-metrics {
-    color: #777792;
-    font-size: 11px;
-}
-
-.recall-result {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.recall-summary {
-    color: #a8a8c8;
-    font-size: 11px;
-}
-
-.recall-summary strong {
-    color: var(--text-primary);
-}
-
-.fallback {
-    color: #d0a080;
-}
-
-.recall-empty {
-    margin: 0;
-    padding: 12px;
-    border-radius: 7px;
-    background: var(--surface-sunken);
-    color: #8888aa;
-    font-size: 12px;
-}
-
-.recall-group {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-}
-
-.recall-group > header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    color: #b8b8d8;
-    font-size: 12px;
-}
-
-.recall-group > header small {
-    color: #777792;
-    font-size: 10px;
-}
-
-.recall-item {
-    padding: 10px 11px;
-    border: 1px solid var(--hairline);
-    border-radius: 8px;
-    background: var(--surface-raised);
-}
-
-.recall-item p {
-    margin: 7px 0;
-    color: #e0e0ea;
-    font-size: 12px;
-    line-height: 1.55;
-    white-space: pre-wrap;
-}
-
-.recall-type {
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: var(--surface-strong);
-    color: #a8a8c8;
-    font-size: 10px;
-}
-
-.recall-subject {
-    overflow: hidden;
-    color: #9292b4;
-    font-size: 11px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.recall-score {
-    margin-left: auto;
-    color: var(--text-primary);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-}
-
-.recall-reasons span {
-    padding: 3px 7px;
-    border-radius: 999px;
-    background: var(--tint-info);
-    color: #94b8d4;
-    font-size: 10px;
-}
-
-.recall-scores {
-    margin-top: 7px;
-    color: #777792;
-    font-size: 10px;
-    font-variant-numeric: tabular-nums;
-}
-
-.conflict-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    max-height: 48vh;
-    padding: 12px 20px;
-    overflow-y: auto;
-    border-bottom: 1px solid var(--hairline-soft);
-    background: rgba(24, 20, 28, 0.76);
-}
-
-.conflict-panel-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-}
-
-.conflict-panel-head > div {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-}
-
-.conflict-panel-head strong {
-    color: var(--text-primary);
-    font-size: 13px;
-}
-
-.conflict-panel-head span,
-.conflict-empty {
-    color: #8888aa;
-    font-size: 11px;
-}
-
-.conflict-empty {
-    margin: 0;
-    padding: 16px;
-    border-radius: 8px;
-    background: var(--surface-sunken);
-    text-align: center;
-}
-
-.conflict-card {
-    padding: 10px;
-    border: 1px solid rgba(208, 160, 128, 0.2);
-    border-radius: 9px;
-    background: rgba(32, 24, 30, 0.72);
-}
-
-.conflict-card > header,
-.conflict-item-head,
-.conflict-item-foot {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 9px;
-}
-
-.conflict-card > header {
-    margin-bottom: 8px;
-    color: #c9b5aa;
-    font-size: 11px;
-}
-
-.conflict-severity,
-.pinned-badge,
-.recommend-badge {
+.pinned-badge {
     padding: 2px 7px;
     border-radius: 999px;
-    font-size: 9.5px;
-}
-
-.conflict-severity.high {
-    background: rgba(224, 128, 128, 0.12);
-    color: #e0a0a0;
-}
-
-.conflict-severity.medium {
-    background: var(--tint-warn);
-    color: #d0b080;
-}
-
-.pinned-badge {
     background: rgba(118, 155, 235, 0.16);
     color: #9db8ff;
-}
-
-.recommend-badge {
-    background: var(--tint-success);
-    color: #80d080;
-}
-
-.conflict-items {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-}
-
-.conflict-item {
-    padding: 9px 10px;
-    border: 1px solid var(--hairline);
-    border-radius: 7px;
-    background: var(--surface-raised);
-}
-
-.conflict-item.recommended {
-    border-color: rgba(128, 208, 128, 0.28);
-}
-
-.conflict-item p {
-    margin: 7px 0;
-    color: #e0e0ea;
-    font-size: 12px;
-    line-height: 1.55;
-}
-
-.conflict-item-foot {
-    justify-content: space-between;
-    color: #777792;
-    font-size: 10px;
+    font-size: 9.5px;
 }
 
 .error {

@@ -325,7 +325,7 @@ assistant/tool 调用序列从中间截断后发送给模型。
 关闭；启用后，后端通过 NDJSON 启动一次独立进程，获取清晰度、亮度、对比度和
 预处理图。sidecar 缺失、超时、非零退出或返回非法数据时自动使用原图，不影响
 视觉模型调用。当前验证模块只做受限缩放、CLAHE 和轻量锐化，不包含 OCR、
-透视校正或连续视频分析。构建命令为 `npm run build:vision-opencv`。发布构建
+透视校正或连续视频分析。构建命令为 `pnpm run build:vision-opencv`。发布构建
 会把可执行文件和 `opencv_world*.dll` 一起放进 `resources/vision-opencv`。
 
 ### 8.3 语音
@@ -525,8 +525,8 @@ HTTP、SQLite、工具执行或权限确认迁入 N-API。一个调用的多个�
 ### 开发
 
 ```powershell
-npm install
-npm run dev:desktop
+pnpm install
+pnpm run dev:desktop
 ```
 
 后端会自动启动。渲染开发服务器固定为：
@@ -538,24 +538,24 @@ http://127.0.0.1:5300/
 ### 检查
 
 ```powershell
-npm run typecheck
-npm run test
-npm run lint -w soul-mate-frontend
-npm run format:check -w soul-mate-frontend
-npm run build
-npm run build:release
-npm run smoke:electron
+pnpm run typecheck
+pnpm test
+pnpm --filter soul-mate-frontend run lint
+pnpm --filter soul-mate-frontend run format:check
+pnpm run build
+pnpm run build:release
+pnpm run smoke:electron
 ```
 
-完整发布验证可先运行 `npm run dist:dir -w soul-mate-frontend`，再运行
-`npm run smoke:dist`。烟雾测试会校验 Rust、N-API、MCP、OpenCV 资源，并启动
+完整发布验证可先运行 `pnpm --filter soul-mate-frontend run dist:dir`，再运行
+`pnpm run smoke:dist`。烟雾测试会校验 Rust、N-API、MCP、OpenCV 资源，并启动
 Electron 等待后端和 WebSocket 就绪。
 
 ### 打包
 
 ```powershell
-npm run dist:dir -w soul-mate-frontend
-npm run dist -w soul-mate-frontend
+pnpm --filter soul-mate-frontend run dist:dir
+pnpm --filter soul-mate-frontend run dist
 ```
 
 输出目录：
